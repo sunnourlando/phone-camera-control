@@ -280,6 +280,10 @@
         padding: 13px 16px; background: var(--panel); border-top: 1px solid var(--line-soft);
       }
       .program-bar .hint { color: var(--faint); font-size: 13px; }
+      .control-group { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; max-width: 100%; }
+      .control-label { color: var(--muted); font-size: 13.5px; font-weight: 800; white-space: nowrap; }
+      .control-group .seg { flex-wrap: wrap; }
+      .control-group .seg button { padding-inline: 11px; white-space: nowrap; }
       .btn.record { background: var(--red-dark); border-color: var(--red-dark); color: #fff; }
       .btn.record:hover { background: var(--red); border-color: var(--red); }
       .btn.record:disabled { background: var(--panel-solid); border-color: var(--line); color: var(--text); }
@@ -485,7 +489,7 @@
           <h2 data-i18n="helpTitle">طريقة الاستخدام</h2>
           <ol>
             <li data-i18n-html="help1">افتح <b>لوحة التحكم</b> على اللابتوب — ستظهر جلسة جديدة برمز مكوّن من 6 حروف وأرقام، وبجانبه رمز QR.</li>
-            <li data-i18n-html="help2">على كل موبايل، افتح وضع «كاميرا موبايل» واكتب <b>رمز الجلسة</b> الظاهر على اللابتوب (أو امسح رمز الـ QR بجانبه لعرض الرمز)، ثم ابدأ البث.</li>
+            <li data-i18n-html="help2">على كل موبايل، افتح وضع «كاميرا موبايل» واكتب <b>رمز الجلسة</b> الظاهر على اللابتوب (أو امسح رمز الـ QR بجانبه للانضمام مباشرة)، ثم ابدأ البث.</li>
             <li data-i18n-html="help3">اكتب اسمًا للموبايل (مثل: موبايل 1) واضغط «بدء البث» و<b>اسمح بالكاميرا والميكروفون</b>.</li>
             <li data-i18n-html="help4">صورة كل موبايل تظهر في لوحة التحكم — اضغط أي صورة لتصبح <b>اللقطة الرئيسية</b>، وسجّلها أو التقط صورة منها.</li>
             <li data-i18n-html="help5">من بطاقة كل موبايل في اللوحة يمكنك تبديل الكاميرا الأمامية/الخلفية، تشغيل الفلاش، التحكم في الزوم، كتم الصوت، أو قطع الاتصال.</li>
@@ -609,9 +613,24 @@
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
                 <span data-i18n="snap">التقاط صورة</span>
               </button>
-              <a class="btn primary" id="recDownload" href="#" download="recording.webm" hidden>
+              <div class="control-group" role="group" data-i18n-aria="quality" aria-label="جودة التصوير">
+                <span class="control-label" data-i18n="quality">جودة التصوير</span>
+                <div class="seg" id="qualitySeg">
+                  <button class="quality-btn on" type="button" data-quality="720" data-i18n="quality720" aria-pressed="true">720p</button>
+                  <button class="quality-btn" type="button" data-quality="1080" data-i18n="quality1080" aria-pressed="false">1080p</button>
+                  <button class="quality-btn" type="button" data-quality="max" data-i18n="qualityMax" aria-pressed="false">الأقصى</button>
+                </div>
+              </div>
+              <div class="control-group" role="group" data-i18n-aria="recFormat" aria-label="صيغة التسجيل">
+                <span class="control-label" data-i18n="recFormat">صيغة التسجيل</span>
+                <div class="seg" id="recFormatSeg">
+                  <button class="rec-format-btn on" type="button" data-rec-format="mp4" data-i18n="recFormatMp4" aria-pressed="true">MP4 (تلقائي)</button>
+                  <button class="rec-format-btn" type="button" data-rec-format="webm" data-i18n="recFormatWebm" aria-pressed="false">WebM</button>
+                </div>
+              </div>
+              <a class="btn primary" id="recDownload" href="#" download="recording.mp4" hidden>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5M12 15V3"/></svg>
-                <span data-i18n="recDownload">تنزيل التسجيل (WebM)</span>
+                <span id="recDownloadLbl" data-i18n="recDownload">تنزيل التسجيل (MP4)</span>
               </a>
               <span class="hint" data-i18n="recHint">يُسجَّل ما يظهر في اللقطة الرئيسية فقط، ويُحفظ الملف على اللابتوب عند التنزيل.</span>
             </div>
@@ -13305,6 +13324,26 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     function storeSet(k, v) { try { window.localStorage.setItem(k, v); } catch (e) {} }
     function storeDel(k) { try { window.localStorage.removeItem(k); } catch (e) {} }
 
+    /* ==================== Capture quality ==================== */
+    var QUALITY_PRESETS = {
+      "720": { width: 1280, height: 720, senderBitrate: 2500000, recordBitrate: 8000000 },
+      "1080": { width: 1920, height: 1080, senderBitrate: 6000000, recordBitrate: 16000000 },
+      "max": { width: 3840, height: 2160, senderBitrate: 12000000, recordBitrate: 16000000 }
+    };
+    function normalizeQuality(q) { return QUALITY_PRESETS[q] ? q : "720"; }
+    function storedQuality() { return normalizeQuality(storeGet("pcc-quality")); }
+    function qualityPreset(q) { return QUALITY_PRESETS[normalizeQuality(q)]; }
+    var MP4_MIMES = ["video/mp4;codecs=avc1.42E01E,mp4a.40.2", "video/mp4"];
+    var WEBM_MIMES = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"];
+    function firstSupportedMime(list) {
+      if (!window.MediaRecorder || !MediaRecorder.isTypeSupported) return "";
+      for (var i = 0; i < list.length; i++) {
+        try { if (MediaRecorder.isTypeSupported(list[i])) return list[i]; } catch (e) {}
+      }
+      return "";
+    }
+    function mp4RecordingSupported() { return !!firstSupportedMime(MP4_MIMES); }
+
     /* ==================== i18n ==================== */
     var I18N = {
       ar: {
@@ -13318,7 +13357,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         phoneCardWhere: "تُفتح على كل موبايل",
         helpTitle: "طريقة الاستخدام",
         help1: "افتح <b>لوحة التحكم</b> على اللابتوب — ستظهر جلسة جديدة برمز مكوّن من 6 حروف وأرقام، وبجانبه رمز QR.",
-        help2: "على كل موبايل، افتح وضع «كاميرا موبايل» واكتب <b>رمز الجلسة</b> الظاهر على اللابتوب (أو امسح رمز الـ QR بجانبه لعرض الرمز)، ثم ابدأ البث.",
+        help2: "على كل موبايل، افتح وضع «كاميرا موبايل» واكتب <b>رمز الجلسة</b> الظاهر على اللابتوب (أو امسح رمز الـ QR بجانبه للانضمام مباشرة)، ثم ابدأ البث.",
         help3: "اكتب اسمًا للموبايل (مثل: موبايل 1) واضغط «بدء البث» و<b>اسمح بالكاميرا والميكروفون</b>.",
         help4: "صورة كل موبايل تظهر في لوحة التحكم — اضغط أي صورة لتصبح <b>اللقطة الرئيسية</b>، وسجّلها أو التقط صورة منها.",
         help5: "من بطاقة كل موبايل في اللوحة يمكنك تبديل الكاميرا الأمامية/الخلفية، تشغيل الفلاش، التحكم في الزوم، كتم الصوت، أو قطع الاتصال.",
@@ -13344,8 +13383,12 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         qrAnswerLabel: "كود الرد (نص)", qrCopyAnswer: "نسخ كود الرد", qrDone: "تم — إغلاق", qrCancel: "إلغاء الربط بـ QR",
         programLabel: "اللقطة الرئيسية", noProgram: "لا توجد لقطة مختارة", recordingLbl: "تسجيل", liveBadge: "مباشر",
         programEmptyT: "لا توجد لقطة بعد", programEmptyD: "صوّل موبايلًا أو أضف كاميرا اللابتوب، ثم اضغط صورتها في الشبكة بالأسفل لتظهر هنا.",
-        recStart: "بدء التسجيل", recStop: "إيقاف التسجيل", snap: "التقاط صورة", recDownload: "تنزيل التسجيل (WebM)",
+        recStart: "بدء التسجيل", recStop: "إيقاف التسجيل", snap: "التقاط صورة", recDownload: "تنزيل التسجيل ({format})",
         recHint: "يُسجَّل ما يظهر في اللقطة الرئيسية فقط، ويُحفظ الملف على اللابتوب عند التنزيل.",
+        quality: "جودة التصوير", quality720: "720p", quality1080: "1080p", qualityMax: "الأقصى",
+        qualityApplied: "تم تطبيق جودة {quality} على الموبايلات المتصلة، وستُستخدم للموبايلات القادمة أيضًا.",
+        recFormat: "صيغة التسجيل", recFormatMp4: "MP4 (تلقائي)", recFormatWebm: "WebM",
+        recMp4Fallback: "هذا المتصفح لا يدعم تسجيل MP4، فسيُحفظ هذا التسجيل بصيغة WebM.",
         camerasTitle: "الكاميرات", noCameras: "لا توجد كاميرات بعد",
         emptyFeedsT: "في انتظار أول كاميرا", emptyFeedsD: "اكتب رمز الجلسة في وضع «كاميرا موبايل» على الموبايل (أو امسح الـ QR بجانب الرمز لعرضه)، وستظهر الصورة هنا فورًا.",
         phoneSetupTitle: "كاميرا موبايل",
@@ -13465,8 +13508,12 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         qrAnswerLabel: "Answer code (text)", qrCopyAnswer: "Copy answer code", qrDone: "Done — close", qrCancel: "Cancel QR pairing",
         programLabel: "MAIN SHOT", noProgram: "No shot selected", recordingLbl: "REC", liveBadge: "LIVE",
         programEmptyT: "No shot yet", programEmptyD: "Connect a phone or add the laptop camera, then tap its video in the grid below to show it here.",
-        recStart: "Start recording", recStop: "Stop recording", snap: "Take snapshot", recDownload: "Download recording (WebM)",
+        recStart: "Start recording", recStop: "Stop recording", snap: "Take snapshot", recDownload: "Download recording ({format})",
         recHint: "Only the main shot is recorded; the file is saved on the laptop when you download it.",
+        quality: "Quality", quality720: "720p", quality1080: "1080p", qualityMax: "Max",
+        qualityApplied: "Quality {quality} applied to connected phones, and it will be used for phones that join later.",
+        recFormat: "Recording format", recFormatMp4: "Auto MP4", recFormatWebm: "WebM",
+        recMp4Fallback: "This browser doesn't support MP4 recording, so this recording will be saved as WebM.",
         camerasTitle: "Cameras", noCameras: "No cameras yet",
         emptyFeedsT: "Waiting for the first camera", emptyFeedsD: "Type the session code in “Phone Camera” mode on the phone (or scan the QR beside the code to reveal it), and the video will appear here instantly.",
         phoneSetupTitle: "Phone Camera",
@@ -13813,7 +13860,10 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       feeds: {}, feedOrder: [], programId: null,
       recorder: null, recChunks: [], recStart: 0, recTimerInt: null,
       recCanvas: null, recCtx: null, recRaf: null, recStream: null,
-      lastRecUrl: null, mqttState: "", mqttKey: "brokerConnecting", qrHintShown: false, brokerHandle: null
+      lastRecUrl: null, mqttState: "", mqttKey: "brokerConnecting", qrHintShown: false, brokerHandle: null,
+      quality: storedQuality(),
+      recFormatPref: storeGet("pcc-rec-format") === "webm" ? "webm" : "mp4",
+      recMime: "", recExt: "mp4", lastRecFormat: ""
     };
 
     function dashTopic(suffix) { return TOPIC_PREFIX + dash.room + "/" + suffix; }
@@ -13830,6 +13880,11 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
 
     function startDashboard(roomCode) {
       stopDashboard(true);
+      dash.quality = storedQuality();
+      dash.recFormatPref = storeGet("pcc-rec-format") === "webm" ? "webm" : "mp4";
+      renderQualityControl();
+      renderRecFormatControl();
+      renderRecDownloadLabel();
       dash.room = (roomCode || randomCode(6)).toUpperCase();
       dash.qrHintShown = false;
       showScreen("dashScreen");
@@ -13912,6 +13967,63 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       if (dash.client && dash.connected) dash.client.publish(dashTopic("dash/" + phoneId), JSON.stringify(msg));
     }
 
+    /* ---------- Quality + recording-format controls ---------- */
+    function qualityLabel(q) {
+      return t(q === "1080" ? "quality1080" : q === "max" ? "qualityMax" : "quality720");
+    }
+    function renderQualityControl() {
+      document.querySelectorAll(".quality-btn").forEach(function (btn) {
+        var on = btn.getAttribute("data-quality") === dash.quality;
+        btn.classList.toggle("on", on);
+        btn.setAttribute("aria-pressed", on ? "true" : "false");
+      });
+    }
+    function setDashQuality(next) {
+      var changed = normalizeQuality(next) !== dash.quality;
+      dash.quality = normalizeQuality(next);
+      storeSet("pcc-quality", dash.quality);
+      renderQualityControl();
+      Object.keys(dash.feeds).forEach(function (id) {
+        if (!dash.feeds[id].local) dashSend(id, { type: "setQuality", quality: dash.quality });
+      });
+      if (changed) toast(tf("qualityApplied", { quality: qualityLabel(dash.quality) }));
+    }
+    document.querySelectorAll(".quality-btn").forEach(function (btn) {
+      btn.addEventListener("click", function () { setDashQuality(btn.getAttribute("data-quality")); });
+    });
+
+    function renderRecFormatControl() {
+      document.querySelectorAll(".rec-format-btn").forEach(function (btn) {
+        var on = btn.getAttribute("data-rec-format") === dash.recFormatPref;
+        btn.classList.toggle("on", on);
+        btn.setAttribute("aria-pressed", on ? "true" : "false");
+      });
+    }
+    function setRecFormatPref(next) {
+      dash.recFormatPref = next === "webm" ? "webm" : "mp4";
+      storeSet("pcc-rec-format", dash.recFormatPref);
+      renderRecFormatControl();
+      renderRecDownloadLabel();
+    }
+    document.querySelectorAll(".rec-format-btn").forEach(function (btn) {
+      btn.addEventListener("click", function () { setRecFormatPref(btn.getAttribute("data-rec-format")); });
+    });
+    function renderRecDownloadLabel() {
+      var lbl = $("recDownloadLbl");
+      if (!lbl) return;
+      var fmt = dash.lastRecFormat ||
+        (dash.recFormatPref === "webm" ? "WebM" : (mp4RecordingSupported() ? "MP4" : "WebM"));
+      lbl.textContent = tf("recDownload", { format: fmt });
+    }
+    function pickRecordingFormat() {
+      if (dash.recFormatPref !== "webm") {
+        var mp4 = firstSupportedMime(MP4_MIMES);
+        if (mp4) return { mime: mp4, ext: "mp4", format: "MP4", fellBack: false };
+        return { mime: firstSupportedMime(WEBM_MIMES), ext: "webm", format: "WebM", fellBack: true };
+      }
+      return { mime: firstSupportedMime(WEBM_MIMES), ext: "webm", format: "WebM", fellBack: false };
+    }
+
     function handleDashMessage(phoneId, msg) {
       if (!msg || !msg.type) return;
       if (msg.type === "hello") {
@@ -13919,11 +14031,13 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         if (!feed) feed = createFeed(phoneId, msg.name || t("phoneDefault"));
         else { feed.name = msg.name || feed.name; feed.nameEl.textContent = feed.name; if (dash.programId === phoneId) syncProgramLabels(); }
         if (msg.battery) updateBattery(feed, msg.battery);
+        if (msg.width && msg.height) { feed.reportedWidth = msg.width; feed.reportedHeight = msg.height; updateResChip(feed); }
         setFeedStatus(feed, "wait", "stNegotiating");
-        dashSend(phoneId, { type: "welcome" });
+        dashSend(phoneId, { type: "welcome", quality: dash.quality });
       } else if (msg.type === "offer") {
         var f = dash.feeds[phoneId] || createFeed(phoneId, msg.name || t("phoneDefault"));
         answerOffer(f, msg);
+        dashSend(phoneId, { type: "setQuality", quality: dash.quality });
       } else if (msg.type === "ice") {
         var f2 = dash.feeds[phoneId];
         if (f2 && msg.candidate) {
@@ -13939,6 +14053,13 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
           if (typeof msg.muted === "boolean") { f4.muted = msg.muted; renderFeedControls(f4); }
           if (typeof msg.torch === "boolean") { f4.torch = msg.torch; f4.torchBtn.classList.toggle("active-toggle", f4.torch); }
           if (msg.facing) f4.facing = msg.facing;
+          if (msg.width && msg.height) { f4.reportedWidth = msg.width; f4.reportedHeight = msg.height; updateResChip(f4); }
+        }
+      } else if (msg.type === "qualityState") {
+        var f6 = dash.feeds[phoneId];
+        if (f6 && msg.width && msg.height) {
+          f6.reportedWidth = msg.width; f6.reportedHeight = msg.height;
+          updateResChip(f6);
         }
       } else if (msg.type === "battery") {
         var f5 = dash.feeds[phoneId];
@@ -14019,6 +14140,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         id: id, name: name, pc: null, stream: null, pendingIce: [],
         local: !!opts.local, localFacing: "environment",
         muted: false, torch: false, facing: "environment", announced: false,
+        reportedWidth: 0, reportedHeight: 0,
         statusState: "wait", statusKey: "stWaiting",
         card: card,
         video: card.querySelector("video"),
@@ -14042,6 +14164,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       feed.nameEl.textContent = name;
       feed.offTxt.textContent = t("feedConnecting");
       feed.video.addEventListener("loadedmetadata", function () { updateResChip(feed); });
+      feed.video.addEventListener("resize", function () { updateResChip(feed); });
       if (feed.local) {
         feed.torchBtn.disabled = true;
         feed.zoomInput.disabled = true;
@@ -14099,7 +14222,8 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     }
 
     function updateResChip(feed) {
-      var w = feed.video.videoWidth, h = feed.video.videoHeight;
+      var w = feed.reportedWidth || feed.video.videoWidth;
+      var h = feed.reportedHeight || feed.video.videoHeight;
       if (w && h) { feed.resBadge.hidden = false; feed.resBadge.textContent = w + "×" + h; }
     }
 
@@ -14112,6 +14236,10 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     }
 
     function applyCaps(feed, caps) {
+      if (caps.width && caps.height) {
+        feed.reportedWidth = caps.width; feed.reportedHeight = caps.height;
+        updateResChip(feed);
+      }
       feed.torchBtn.disabled = !caps.torch;
       if (caps.zoom && caps.zoomMax > caps.zoomMin) {
         feed.zoomInput.disabled = false;
@@ -14247,17 +14375,49 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       var stream = dash.recCanvas.captureStream(30);
       if (feed.stream) feed.stream.getAudioTracks().forEach(function (tr) { stream.addTrack(tr); });
       dash.recStream = stream;
-      var mime = "";
-      ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"].forEach(function (m) {
-        if (!mime && window.MediaRecorder && MediaRecorder.isTypeSupported(m)) mime = m;
-      });
+      var recFmt = pickRecordingFormat();
+      var recOpts = {
+        videoBitsPerSecond: qualityPreset(dash.quality).recordBitrate,
+        audioBitsPerSecond: 128000
+      };
+      if (recFmt.mime) recOpts.mimeType = recFmt.mime;
       try {
-        dash.recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+        dash.recorder = new MediaRecorder(stream, recOpts);
       } catch (e) {
-        cancelAnimationFrame(dash.recRaf);
-        toast(t("toastRecUnsupported"), true);
-        return;
+        if (recFmt.ext !== "mp4") {
+          cancelAnimationFrame(dash.recRaf);
+          toast(t("toastRecUnsupported"), true);
+          return;
+        }
+        /* MP4 claimed support but the constructor rejected it: retry as WebM. */
+        try {
+          var fbMime = firstSupportedMime(WEBM_MIMES);
+          var fbOpts = {
+            videoBitsPerSecond: recOpts.videoBitsPerSecond,
+            audioBitsPerSecond: recOpts.audioBitsPerSecond
+          };
+          if (fbMime) fbOpts.mimeType = fbMime;
+          dash.recorder = new MediaRecorder(stream, fbOpts);
+          recFmt = { mime: fbMime, ext: "webm", format: "WebM", fellBack: true };
+        } catch (e2) {
+          cancelAnimationFrame(dash.recRaf);
+          toast(t("toastRecUnsupported"), true);
+          return;
+        }
       }
+      /* Trust the recorder's actual mimeType for extension + label. */
+      var actualMime = (dash.recorder && dash.recorder.mimeType) || recFmt.mime || "";
+      if (actualMime.indexOf("mp4") !== -1) {
+        recFmt.ext = "mp4"; recFmt.format = "MP4"; recFmt.fellBack = false;
+      } else if (actualMime.indexOf("webm") !== -1) {
+        recFmt.ext = "webm"; recFmt.format = "WebM";
+        if (dash.recFormatPref !== "webm") recFmt.fellBack = true;
+      }
+      dash.recMime = actualMime;
+      dash.recExt = recFmt.ext;
+      dash.lastRecFormat = recFmt.format;
+      renderRecDownloadLabel();
+      if (recFmt.fellBack) toast(t("recMp4Fallback"));
       dash.recChunks = [];
       dash.recorder.ondataavailable = function (ev) { if (ev.data && ev.data.size) dash.recChunks.push(ev.data); };
       dash.recorder.onstop = finishRecording;
@@ -14281,11 +14441,15 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       $("recStopBtn").disabled = true;
       $("recStartBtn").disabled = !dash.programId;
       if (dash.lastRecUrl) URL.revokeObjectURL(dash.lastRecUrl);
-      var blob = new Blob(dash.recChunks, { type: "video/webm" });
+      var recExt = dash.recExt || "webm";
+      var blob = new Blob(dash.recChunks, {
+        type: dash.recMime || (recExt === "mp4" ? "video/mp4" : "video/webm")
+      });
       dash.lastRecUrl = URL.createObjectURL(blob);
       var a = $("recDownload");
       a.href = dash.lastRecUrl;
-      a.download = t("recFilePrefix") + "-" + new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-") + ".webm";
+      a.download = t("recFilePrefix") + "-" + new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-") + "." + recExt;
+      renderRecDownloadLabel();
       a.hidden = false;
       dash.recorder = null;
       toast(t("toastRecDone"));
@@ -14432,6 +14596,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       stream: null, facing: "environment",
       muted: false, torch: false, wakeLock: null,
       battery: null, started: false, manual: false,
+      quality: storedQuality(), actualWidth: 0, actualHeight: 0,
       statusState: "", statusKey: "", brokerHandle: null
     };
 
@@ -14476,14 +14641,98 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     }
 
     function openPhoneCamera(previewEl) {
+      ph.quality = storedQuality();
       return navigator.mediaDevices.getUserMedia({
-        video: { facingMode: ph.facing, width: { ideal: 1280 }, height: { ideal: 720 } },
+        video: qualityVideoConstraints(ph.facing),
         audio: true
       }).then(function (stream) {
         ph.stream = stream;
         previewEl.srcObject = stream;
         reportCaps();
+        reportQualityState();
         return stream;
+      });
+    }
+
+    function qualityVideoConstraints(facing) {
+      var preset = qualityPreset(ph.quality);
+      return {
+        facingMode: facing,
+        width: { ideal: preset.width },
+        height: { ideal: preset.height },
+        frameRate: { ideal: 30 }
+      };
+    }
+
+    function trackSettings() {
+      var track = videoTrack();
+      if (!track || !track.getSettings) return {};
+      try { return track.getSettings() || {}; } catch (e) { return {}; }
+    }
+
+    function reportQualityState() {
+      var settings = trackSettings();
+      if (!settings.width || !settings.height) return;
+      ph.actualWidth = settings.width;
+      ph.actualHeight = settings.height;
+      if (ph.connected && !ph.manual) {
+        phoneSend({
+          type: "qualityState", quality: ph.quality,
+          width: settings.width, height: settings.height
+        });
+      }
+    }
+
+    function applySenderQuality() {
+      if (!ph.pc || !ph.pc.getSenders) return Promise.resolve();
+      var sender = ph.pc.getSenders().filter(function (sd) {
+        return sd.track && sd.track.kind === "video";
+      })[0];
+      if (!sender || !sender.getParameters || !sender.setParameters) return Promise.resolve();
+      var preset = qualityPreset(ph.quality);
+      try {
+        var params = sender.getParameters();
+        if (!params.encodings || !params.encodings.length) params.encodings = [{}];
+        params.encodings.forEach(function (enc) { enc.maxBitrate = preset.senderBitrate; });
+        params.degradationPreference = ph.quality === "720" ? "balanced" : "maintain-resolution";
+        return sender.setParameters(params).catch(function () {});
+      } catch (e) {
+        return Promise.resolve();
+      }
+    }
+
+    function applyPhoneQuality(next) {
+      ph.quality = normalizeQuality(next);
+      storeSet("pcc-quality", ph.quality);
+      var preset = qualityPreset(ph.quality);
+      var track = videoTrack();
+      if (!track || !track.applyConstraints) {
+        return applySenderQuality().then(function () { reportQualityState(); });
+      }
+      var constraints = {
+        width: { ideal: preset.width },
+        height: { ideal: preset.height },
+        frameRate: { ideal: 30 }
+      };
+      /* Keep torch/zoom across the resolution change when they are active. */
+      var advanced = [];
+      var settings = trackSettings();
+      if (ph.torch) advanced.push({ torch: true });
+      if (ph.caps && ph.caps.zoom && typeof settings.zoom === "number") {
+        advanced.push({ zoom: settings.zoom });
+      }
+      if (advanced.length) constraints.advanced = advanced;
+      return track.applyConstraints(constraints).catch(function () {
+        return track.applyConstraints({
+          width: { ideal: preset.width },
+          height: { ideal: preset.height },
+          frameRate: { ideal: 30 }
+        }).catch(function () {});
+      }).then(function () {
+        return applySenderQuality();
+      }).then(function () {
+        reportQualityState();
+        setTimeout(reportQualityState, 700);
       });
     }
 
@@ -14506,7 +14755,14 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         b.disabled = !caps.torch;
         b.style.opacity = caps.torch ? "1" : ".45";
       });
-      if (ph.connected && !ph.manual) phoneSend({ type: "caps", torch: caps.torch, zoom: caps.zoom, zoomMin: caps.zoomMin, zoomMax: caps.zoomMax, zoomStep: caps.zoomStep });
+      if (ph.connected && !ph.manual) {
+        var settings = trackSettings();
+        phoneSend({
+          type: "caps", torch: caps.torch, zoom: caps.zoom,
+          zoomMin: caps.zoomMin, zoomMax: caps.zoomMax, zoomStep: caps.zoomStep,
+          quality: ph.quality, width: settings.width, height: settings.height
+        });
+      }
       return caps;
     }
 
@@ -14555,7 +14811,11 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       return { level: ph.battery.level, charging: ph.battery.charging };
     }
     function sendHello() {
-      phoneSend({ type: "hello", name: ph.name, battery: batteryPayload() });
+      var settings = trackSettings();
+      phoneSend({
+        type: "hello", name: ph.name, battery: batteryPayload(),
+        quality: ph.quality, width: settings.width, height: settings.height
+      });
     }
     function setupBattery() {
       if (!navigator.getBattery || ph.battery) { sendHello(); return; }
@@ -14573,6 +14833,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       var pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
       ph.pc = pc;
       if (ph.stream) ph.stream.getTracks().forEach(function (tr) { pc.addTrack(tr, ph.stream); });
+      applySenderQuality();
       pc.onicecandidate = function (ev) {
         if (ev.candidate) phoneSend({ type: "ice", candidate: ev.candidate.toJSON() });
       };
@@ -14582,11 +14843,16 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         .then(function () { phoneSend({ type: "offer", name: ph.name, sdp: pc.localDescription }); })
         .catch(function () { setPhoneStatus("err", "phOfferFail"); });
       reportCaps();
+      reportQualityState();
     }
 
     function phoneIceState(pc) {
       var st = pc.iceConnectionState;
-      if (st === "connected" || st === "completed") setPhoneStatus("on", "phConnected");
+      if (st === "connected" || st === "completed") {
+        setPhoneStatus("on", "phConnected");
+        applySenderQuality();
+        reportQualityState();
+      }
       else if (st === "failed") setPhoneStatus("err", "phFailed");
       else if (st === "disconnected") setPhoneStatus("wait", "phWeak");
       else if (st === "checking") setPhoneStatus("wait", "phChecking");
@@ -14596,9 +14862,15 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       if (!msg || !msg.type) return;
       if (msg.type === "welcome") {
         if (!ph.pc || ph.pc.iceConnectionState === "closed" || ph.pc.iceConnectionState === "failed") startPeer();
+        if (msg.quality) applyPhoneQuality(msg.quality);
+      } else if (msg.type === "setQuality") {
+        applyPhoneQuality(msg.quality);
       } else if (msg.type === "answer") {
         if (ph.pc && !ph.pc.currentRemoteDescription) {
-          ph.pc.setRemoteDescription(new RTCSessionDescription(msg.sdp)).catch(function () {});
+          ph.pc.setRemoteDescription(new RTCSessionDescription(msg.sdp))
+            .then(function () { return applySenderQuality(); })
+            .then(function () { reportQualityState(); })
+            .catch(function () {});
         }
       } else if (msg.type === "ice") {
         if (ph.pc && msg.candidate) ph.pc.addIceCandidate(msg.candidate).catch(function () {});
@@ -14608,7 +14880,13 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     }
 
     function sendState() {
-      if (!ph.manual) phoneSend({ type: "state", muted: ph.muted, torch: ph.torch, facing: ph.facing });
+      if (!ph.manual) {
+        var settings = trackSettings();
+        phoneSend({
+          type: "state", muted: ph.muted, torch: ph.torch, facing: ph.facing,
+          quality: ph.quality, width: settings.width, height: settings.height
+        });
+      }
     }
 
     function handlePhoneCmd(msg) {
@@ -14626,7 +14904,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       ph.facing = ph.facing === "environment" ? "user" : "environment";
       var old = ph.stream;
       navigator.mediaDevices.getUserMedia({
-        video: { facingMode: ph.facing, width: { ideal: 1280 }, height: { ideal: 720 } },
+        video: qualityVideoConstraints(ph.facing),
         audio: false
       }).then(function (newStream) {
         var newTrack = newStream.getVideoTracks()[0];
@@ -14636,7 +14914,11 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
           ph.stream.addTrack(newTrack);
           if (ph.pc) {
             var sender = ph.pc.getSenders().filter(function (s) { return s.track && s.track.kind === "video"; })[0];
-            if (sender) sender.replaceTrack(newTrack).catch(function () { if (!ph.manual) startPeer(); });
+            if (sender) {
+              sender.replaceTrack(newTrack)
+                .then(function () { return applySenderQuality(); })
+                .catch(function () { if (!ph.manual) startPeer(); });
+            }
           }
         }
         $("phonePreview").srcObject = ph.stream;
@@ -14645,6 +14927,8 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         $("phoneTorchBtn").classList.remove("active-toggle");
         $("pmTorchBtn").classList.remove("active-toggle");
         reportCaps();
+        reportQualityState();
+        setTimeout(reportQualityState, 700);
         sendState();
       }).catch(function () {
         ph.facing = ph.facing === "environment" ? "user" : "environment";
@@ -14785,10 +15069,12 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       var pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
       ph.pc = pc;
       if (ph.stream) ph.stream.getTracks().forEach(function (tr) { pc.addTrack(tr, ph.stream); });
+      applySenderQuality();
       pc.onicecandidate = function () {};
       pc.oniceconnectionstatechange = function () {
         var st = pc.iceConnectionState;
         if (st === "connected" || st === "completed") {
+          applySenderQuality();
           setPmStatus("on", "pmConnected");
           $("pmOfferCard").hidden = true;
           $("pmAnswerCard").hidden = true;
@@ -14815,6 +15101,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         if (!obj || obj.k !== "a" || !obj.sdp) throw new Error("bad code");
         return ph.pc.setRemoteDescription(new RTCSessionDescription({ type: "answer", sdp: obj.sdp }));
       }).then(function () {
+        applySenderQuality();
         if (pm.cycler) pm.cycler.stop();
         $("pmScanStatus").textContent = t("pmAnswerApplied");
         setPmStatus("wait", "pmChecking");
@@ -14833,6 +15120,9 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     /* ==================== Language refresh for dynamic text ==================== */
     function refreshDynamicText() {
       renderDashMqtt();
+      renderQualityControl();
+      renderRecFormatControl();
+      renderRecDownloadLabel();
       Object.keys(dash.feeds).forEach(function (id) {
         var f = dash.feeds[id];
         renderFeedControls(f);
