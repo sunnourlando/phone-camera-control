@@ -312,6 +312,11 @@
         font-variant-numeric: tabular-nums;
       }
       .badge .status-dot { width: 8px; height: 8px; }
+      .badge.stats { direction: ltr; border: 1px solid rgba(255,255,255,.22); }
+      .badge.stats.good { color: #6ee7b7; border-color: rgba(52,211,153,.6); }
+      .badge.stats.warn { color: #fcd34d; border-color: rgba(245,184,61,.65); }
+      .badge.stats.bad { color: #fca5a5; border-color: rgba(229,72,77,.7); }
+      .badge.stats .conn-type { font-size: 11px; opacity: .9; border-left: 1px solid rgba(255,255,255,.28); padding-left: 6px; }
       .badge.batt svg { width: 14px; height: 14px; }
       .feed-controls { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
       .fc-row { display: flex; flex-wrap: wrap; gap: 7px; }
@@ -503,7 +508,7 @@
           </div>
         </div>
 
-        <div class="note-box" data-i18n-html="noteText"><b>كيف يتصل البرنامج؟</b> تمر إشارات الاتصال الأولى عبر وسيط عام (MQTT) لكي يجد اللابتوب والموبايلات بعضها، أما <b>الصورة والصوت فينتقلان مباشرة بين الأجهزة</b> (Peer-to-Peer) ولا يمران بأي خادم. رمز الجلسة هو مفتاح الدخول الوحيد — لا تشاركه إلا مع أجهزتك. أما طريقة الربط بـ QR فلا تحتاج أي وسيط أصلًا: تتبادل الأجهزة أكوادًا مصوّرة مباشرة وجهًا لوجه.</div>
+        <div class="note-box" data-i18n-html="noteText"><b>كيف يتصل البرنامج؟</b> تمر إشارات الاتصال الأولى عبر وسيط عام (MQTT) لكي يجد اللابتوب والموبايلات بعضها، أما <b>الصورة والصوت فينتقلان مباشرة بين الأجهزة</b> (Peer-to-Peer) عادةً، ولا يمرّان بخادم ترحيل إلا إذا تعذّر الاتصال المباشر بين الشبكتين. رمز الجلسة هو مفتاح الدخول الوحيد — لا تشاركه إلا مع أجهزتك. أما طريقة الربط بـ QR فلا تحتاج أي وسيط أصلًا: تتبادل الأجهزة أكوادًا مصوّرة مباشرة وجهًا لوجه.</div>
       </div>
       <footer class="foot" data-i18n="footerText">يعمل بالكامل داخل المتصفح — لا حسابات ولا بيانات محفوظة.</footer>
     </section>
@@ -13315,8 +13320,13 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     var ICE_SERVERS = [
       { urls: "stun:stun.l.google.com:19302" },
       { urls: "stun:stun1.l.google.com:19302" },
-      { urls: "stun:stun2.l.google.com:19302" }
+      { urls: "stun:stun2.l.google.com:19302" },
+      /* Public TURN relays: fallback path when a hard NAT blocks direct P2P. */
+      { urls: "turn:openrelay.metered.ca:80", username: "openrelayproject", credential: "openrelayproject" },
+      { urls: "turn:openrelay.metered.ca:443", username: "openrelayproject", credential: "openrelayproject" },
+      { urls: "turn:openrelay.metered.ca:443?transport=tcp", username: "openrelayproject", credential: "openrelayproject" }
     ];
+    var ICE_CONFIG = { iceServers: ICE_SERVERS, iceCandidatePoolSize: 10 };
     var CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
     function $(id) { return document.getElementById(id); }
@@ -13366,7 +13376,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         tip1: "• أفضل نتيجة عندما تكون كل الأجهزة على <b>نفس شبكة الواي فاي</b>.",
         tip2: "• اترك الموبايلات موصولة بالشاحن أثناء التصوير الطويل، وستظهر نسبة بطاريتها في اللوحة.",
         tip3: "• كاميرا ويب USB أو كارت التقاط HDMI يظهران للابتوب ككاميرا عادية — أضفهما من زر «إضافة كاميرا اللابتوب» في لوحة التحكم.",
-        noteText: "<b>كيف يتصل البرنامج؟</b> تمر إشارات الاتصال الأولى عبر وسيط عام (MQTT) لكي يجد اللابتوب والموبايلات بعضها، أما <b>الصورة والصوت فينتقلان مباشرة بين الأجهزة</b> (Peer-to-Peer) ولا يمران بأي خادم. رمز الجلسة هو مفتاح الدخول الوحيد — لا تشاركه إلا مع أجهزتك. أما طريقة الربط بـ QR فلا تحتاج أي وسيط أصلًا: تتبادل الأجهزة أكوادًا مصوّرة مباشرة وجهًا لوجه.",
+        noteText: "<b>كيف يتصل البرنامج؟</b> تمر إشارات الاتصال الأولى عبر وسيط عام (MQTT) لكي يجد اللابتوب والموبايلات بعضها، أما <b>الصورة والصوت فينتقلان مباشرة بين الأجهزة</b> (Peer-to-Peer) عادةً، ولا يمرّان بخادم ترحيل إلا إذا تعذّر الاتصال المباشر بين الشبكتين. رمز الجلسة هو مفتاح الدخول الوحيد — لا تشاركه إلا مع أجهزتك. أما طريقة الربط بـ QR فلا تحتاج أي وسيط أصلًا: تتبادل الأجهزة أكوادًا مصوّرة مباشرة وجهًا لوجه.",
         footerText: "يعمل بالكامل داخل المتصفح — لا حسابات ولا بيانات محفوظة.",
         backEnd: "العودة للبداية وإنهاء الجلسة", backHome: "العودة للبداية",
         scanForCode: "امسح للانضمام مباشرة", sessionCode: "رمز الجلسة",
@@ -13387,6 +13397,9 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         recHint: "يُسجَّل ما يظهر في اللقطة الرئيسية فقط، ويُحفظ الملف على اللابتوب عند التنزيل.",
         quality: "جودة التصوير", quality720: "720p", quality1080: "1080p", qualityMax: "الأقصى",
         qualityApplied: "تم تطبيق جودة {quality} على الموبايلات المتصلة، وستُستخدم للموبايلات القادمة أيضًا.",
+        statsChip: "{kbps} kbps · {rtt} ms · فقد {loss}%",
+        connDirect: "مباشر", connRelay: "مرحّل",
+        toastAutoBitrateDown: "تم خفض معدل البث تلقائيًا لثبات الاتصال",
         recFormat: "صيغة التسجيل", recFormatMp4: "MP4 (تلقائي)", recFormatWebm: "WebM",
         recMp4Fallback: "هذا المتصفح لا يدعم تسجيل MP4، فسيُحفظ هذا التسجيل بصيغة WebM.",
         camerasTitle: "الكاميرات", noCameras: "لا توجد كاميرات بعد",
@@ -13491,7 +13504,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         tip1: "• Best results when all devices are on the <b>same Wi-Fi network</b>.",
         tip2: "• Keep phones plugged into the charger during long shoots; their battery level shows in the dashboard.",
         tip3: "• A USB webcam or HDMI capture card appears to the laptop as a normal camera — add it with the “Add laptop camera” button in the dashboard.",
-        noteText: "<b>How does it connect?</b> The first connection signals pass through a public broker (MQTT) so the laptop and phones can find each other, while <b>video and audio travel directly between devices</b> (peer-to-peer) and never pass through any server. The session code is the only key — share it only with your own devices. QR pairing needs no broker at all: the devices exchange pictured codes face to face.",
+        noteText: "<b>How does it connect?</b> The first connection signals pass through a public broker (MQTT) so the laptop and phones can find each other, while <b>video and audio normally travel directly between devices</b> (peer-to-peer), passing through a relay server only if a direct path between the networks is impossible. The session code is the only key — share it only with your own devices. QR pairing needs no broker at all: the devices exchange pictured codes face to face.",
         footerText: "Runs entirely in the browser — no accounts, no stored data.",
         backEnd: "Back to start & end session", backHome: "Back to start",
         scanForCode: "Scan to reveal the code", sessionCode: "Session code",
@@ -13512,6 +13525,9 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         recHint: "Only the main shot is recorded; the file is saved on the laptop when you download it.",
         quality: "Quality", quality720: "720p", quality1080: "1080p", qualityMax: "Max",
         qualityApplied: "Quality {quality} applied to connected phones, and it will be used for phones that join later.",
+        statsChip: "{kbps} kbps · {rtt} ms · {loss}% loss",
+        connDirect: "Direct", connRelay: "Relay",
+        toastAutoBitrateDown: "Stream bitrate lowered automatically to keep the connection stable.",
         recFormat: "Recording format", recFormatMp4: "Auto MP4", recFormatWebm: "WebM",
         recMp4Fallback: "This browser doesn't support MP4 recording, so this recording will be saved as WebM.",
         camerasTitle: "Cameras", noCameras: "No cameras yet",
@@ -13984,7 +14000,10 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       storeSet("pcc-quality", dash.quality);
       renderQualityControl();
       Object.keys(dash.feeds).forEach(function (id) {
-        if (!dash.feeds[id].local) dashSend(id, { type: "setQuality", quality: dash.quality });
+        var f = dash.feeds[id];
+        f.autoBitrate = qualityPreset(dash.quality).senderBitrate;
+        f.badPolls = 0; f.cleanSince = 0;
+        if (!f.local) dashSend(id, { type: "setQuality", quality: dash.quality });
       });
       if (changed) toast(tf("qualityApplied", { quality: qualityLabel(dash.quality) }));
     }
@@ -14070,6 +14089,11 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     }
 
     function wireFeedPc(feed, pc) {
+      feed.ctrlChannel = null;
+      feed.prevStats = null; feed.badPolls = 0; feed.cleanSince = 0;
+      feed.autoBitrate = qualityPreset(dash.quality).senderBitrate;
+      pc.ondatachannel = function (ev) { feed.ctrlChannel = ev.channel; };
+      startFeedStats(feed);
       pc.ontrack = function (ev) {
         feed.stream = ev.streams[0] || new MediaStream([ev.track]);
         feed.video.srcObject = feed.stream;
@@ -14090,9 +14114,118 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       };
     }
 
+    /* ---------- Live connection stats + auto bitrate protection ---------- */
+    var BITRATE_LADDER = [12000000, 6000000, 2500000];
+    function sendFeedControl(feed, msg) {
+      if (feed.ctrlChannel && feed.ctrlChannel.readyState === "open") {
+        try { feed.ctrlChannel.send(JSON.stringify(msg)); return; } catch (e) {}
+      }
+      if (!feed.local && !feed.qr) dashSend(feed.id, msg);
+    }
+    function renderStatsChip(feed) {
+      var v = feed.lastStatsView;
+      if (!v || !feed.statsBadge) return;
+      feed.statsBadge.hidden = false;
+      feed.statsBadge.className = "badge stats " + v.level;
+      feed.statsTxt.textContent = tf("statsChip", { kbps: v.kbps, rtt: v.rtt, loss: v.loss });
+      if (v.connType) {
+        feed.connTypeEl.hidden = false;
+        feed.connTypeEl.textContent = t(v.connType === "relay" ? "connRelay" : "connDirect");
+      } else feed.connTypeEl.hidden = true;
+    }
+    function startFeedStats(feed) {
+      if (feed.local || feed.statsTimer) return;
+      feed.statsTimer = setInterval(function () { pollFeedStats(feed); }, 2000);
+    }
+    function stopFeedStats(feed) {
+      if (feed.statsTimer) { clearInterval(feed.statsTimer); feed.statsTimer = null; }
+    }
+    function pollFeedStats(feed) {
+      var pc = feed.pc;
+      if (!pc || !pc.getStats || pc.connectionState === "closed") return;
+      pc.getStats().then(function (report) {
+        if (feed.pc !== pc) return;
+        var inbound = null, pair = null, selectedPairId = null, candidates = {};
+        report.forEach(function (st) {
+          if (st.type === "inbound-rtp" && (st.kind === "video" || st.mediaType === "video")) inbound = st;
+          else if (st.type === "transport" && st.selectedCandidatePairId) selectedPairId = st.selectedCandidatePairId;
+          else if (st.type === "local-candidate" || st.type === "remote-candidate") candidates[st.id] = st;
+        });
+        report.forEach(function (st) {
+          if (st.type !== "candidate-pair") return;
+          if ((selectedPairId && st.id === selectedPairId) || st.selected || st.nominated) pair = st;
+          else if (!pair && st.state === "succeeded") pair = st;
+        });
+        if (!inbound) return;
+        var now = inbound.timestamp || Date.now();
+        var prev = feed.prevStats;
+        feed.prevStats = {
+          bytes: inbound.bytesReceived || 0,
+          received: inbound.packetsReceived || 0,
+          lost: inbound.packetsLost || 0,
+          ts: now
+        };
+        if (!prev || now <= prev.ts) return;
+        var dBytes = feed.prevStats.bytes - prev.bytes;
+        var dRecv = feed.prevStats.received - prev.received;
+        var dLost = feed.prevStats.lost - prev.lost;
+        if (dBytes < 0 || dRecv < 0) return; /* counters reset (new stream) */
+        if (dLost < 0) dLost = 0;
+        var kbps = Math.round((dBytes * 8) / ((now - prev.ts) / 1000) / 1000);
+        var lossPct = (dLost + dRecv) > 0 ? (dLost / (dLost + dRecv)) * 100 : 0;
+        var rttMs = pair && typeof pair.currentRoundTripTime === "number"
+          ? Math.round(pair.currentRoundTripTime * 1000) : null;
+        var connType = null;
+        if (pair) {
+          var lc = candidates[pair.localCandidateId], rc = candidates[pair.remoteCandidateId];
+          var types = [lc && lc.candidateType, rc && rc.candidateType];
+          if (types.indexOf("relay") !== -1) connType = "relay";
+          else if (types[0] || types[1]) connType = "direct";
+        }
+        var level = (lossPct > 8 || (rttMs !== null && rttMs > 400)) ? "bad"
+          : (lossPct > 2 || (rttMs !== null && rttMs > 150)) ? "warn" : "good";
+        feed.lastStatsView = {
+          kbps: kbps.toLocaleString("en-US"),
+          rtt: rttMs === null ? "—" : rttMs,
+          loss: (Math.round(lossPct * 10) / 10).toFixed(1),
+          connType: connType, level: level
+        };
+        renderStatsChip(feed);
+        autoBitrateStep(feed, lossPct, rttMs);
+      }).catch(function () {});
+    }
+    function autoBitrateStep(feed, lossPct, rttMs) {
+      if (dash.quality !== "1080" && dash.quality !== "max") return;
+      var cap = qualityPreset(dash.quality).senderBitrate;
+      var bad = lossPct > 8 || (rttMs !== null && rttMs > 400);
+      if (bad) {
+        feed.badPolls += 1;
+        feed.cleanSince = 0;
+        if (feed.badPolls < 3) return;
+        feed.badPolls = 0;
+        var lower = BITRATE_LADDER.filter(function (b) { return b < feed.autoBitrate; })[0];
+        if (!lower) return; /* already at the lowest rung */
+        feed.autoBitrate = lower;
+        sendFeedControl(feed, { type: "setBitrate", bitrate: lower, steppedDown: true });
+        toast(t("toastAutoBitrateDown"));
+        return;
+      }
+      feed.badPolls = 0;
+      if (feed.autoBitrate >= cap) { feed.cleanSince = 0; return; }
+      var clean = lossPct <= 3 && (rttMs === null || rttMs <= 250);
+      if (!clean) { feed.cleanSince = 0; return; }
+      if (!feed.cleanSince) { feed.cleanSince = Date.now(); return; }
+      if (Date.now() - feed.cleanSince < 15000) return;
+      feed.cleanSince = 0;
+      var higher = BITRATE_LADDER.filter(function (b) { return b > feed.autoBitrate && b <= cap; }).pop();
+      if (!higher) higher = cap;
+      feed.autoBitrate = higher;
+      sendFeedControl(feed, { type: "setBitrate", bitrate: higher, steppedDown: higher < cap });
+    }
+
     function answerOffer(feed, msg) {
       if (feed.pc) { try { feed.pc.close(); } catch (e) {} }
-      var pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+      var pc = new RTCPeerConnection(ICE_CONFIG);
       feed.pc = pc;
       pc.onicecandidate = function (ev) {
         if (ev.candidate) dashSend(feed.id, { type: "ice", candidate: ev.candidate.toJSON() });
@@ -14121,6 +14254,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
           '<div class="feed-top"><span class="feed-name"></span>' +
             '<span class="feed-badges">' +
               '<span class="badge res" hidden></span>' +
+              '<span class="badge stats" hidden><span class="stats-txt"></span><span class="conn-type" hidden></span></span>' +
               '<span class="badge batt" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="8" width="17" height="9" rx="2"/><path d="M22 11v3"/><rect class="batt-fill" x="4" y="10" width="10" height="5" fill="currentColor" stroke="none"/></svg><span class="batt-txt"></span></span>' +
               '<span class="badge"><span class="status-dot wait"></span><span class="st-txt"></span></span>' +
             "</span></span>" +
@@ -14141,6 +14275,10 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         local: !!opts.local, localFacing: "environment",
         muted: false, torch: false, facing: "environment", announced: false,
         reportedWidth: 0, reportedHeight: 0,
+        ctrlChannel: null, qr: false,
+        statsTimer: null, prevStats: null, lastStatsView: null,
+        autoBitrate: qualityPreset(dash.quality).senderBitrate,
+        badPolls: 0, cleanSince: 0,
         statusState: "wait", statusKey: "stWaiting",
         card: card,
         video: card.querySelector("video"),
@@ -14150,6 +14288,9 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         dotEl: card.querySelector(".badge .status-dot"),
         stTxt: card.querySelector(".st-txt"),
         resBadge: card.querySelector(".badge.res"),
+        statsBadge: card.querySelector(".badge.stats"),
+        statsTxt: card.querySelector(".stats-txt"),
+        connTypeEl: card.querySelector(".conn-type"),
         battBadge: card.querySelector(".badge.batt"),
         battTxt: card.querySelector(".batt-txt"),
         battFill: card.querySelector(".batt-fill"),
@@ -14253,6 +14394,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     function removeFeed(id, notice) {
       var feed = dash.feeds[id];
       if (!feed) return;
+      stopFeedStats(feed);
       if (feed.pc) { try { feed.pc.close(); } catch (e) {} }
       if (feed.stream && feed.local) feed.stream.getTracks().forEach(function (tr) { tr.stop(); });
       feed.card.remove();
@@ -14475,6 +14617,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       closeQrPair();
       Object.keys(dash.feeds).forEach(function (id) {
         var f = dash.feeds[id];
+        stopFeedStats(f);
         if (f.pc) { try { f.pc.close(); } catch (e) {} }
         if (f.local && f.stream) f.stream.getTracks().forEach(function (tr) { tr.stop(); });
       });
@@ -14556,6 +14699,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         $("qrScanStatus").textContent = t("qrReceived");
         var id = "qr-" + randomId();
         var feed = createFeed(id, t("qrFeedName"));
+        feed.qr = true;
         setFeedStatus(feed, "wait", "stNegotiating");
         setupManualAnswer(feed, obj.sdp);
       }).catch(function () {
@@ -14565,7 +14709,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     }
     function setupManualAnswer(feed, offerSdp) {
       if (feed.pc) { try { feed.pc.close(); } catch (e) {} }
-      var pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+      var pc = new RTCPeerConnection(ICE_CONFIG);
       feed.pc = pc;
       pc.onicecandidate = function () {};
       wireFeedPc(feed, pc);
@@ -14597,6 +14741,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       muted: false, torch: false, wakeLock: null,
       battery: null, started: false, manual: false,
       quality: storedQuality(), actualWidth: 0, actualHeight: 0,
+      bitrateCap: null, bitrateSteppedDown: false, ctrlChannel: null,
       statusState: "", statusKey: "", brokerHandle: null
     };
 
@@ -14690,11 +14835,15 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       })[0];
       if (!sender || !sender.getParameters || !sender.setParameters) return Promise.resolve();
       var preset = qualityPreset(ph.quality);
+      var effectiveBitrate = ph.bitrateCap
+        ? Math.min(preset.senderBitrate, ph.bitrateCap) : preset.senderBitrate;
       try {
         var params = sender.getParameters();
         if (!params.encodings || !params.encodings.length) params.encodings = [{}];
-        params.encodings.forEach(function (enc) { enc.maxBitrate = preset.senderBitrate; });
-        params.degradationPreference = ph.quality === "720" ? "balanced" : "maintain-resolution";
+        params.encodings.forEach(function (enc) { enc.maxBitrate = effectiveBitrate; });
+        /* While auto-stepped down, protect smoothness over resolution. */
+        params.degradationPreference = ph.bitrateSteppedDown ? "maintain-framerate"
+          : ph.quality === "720" ? "balanced" : "maintain-resolution";
         return sender.setParameters(params).catch(function () {});
       } catch (e) {
         return Promise.resolve();
@@ -14702,6 +14851,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     }
 
     function applyPhoneQuality(next) {
+      ph.bitrateCap = null; ph.bitrateSteppedDown = false;
       ph.quality = normalizeQuality(next);
       storeSet("pcc-quality", ph.quality);
       var preset = qualityPreset(ph.quality);
@@ -14764,6 +14914,25 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         });
       }
       return caps;
+    }
+
+    function applyBitrateCap(msg) {
+      var preset = qualityPreset(ph.quality);
+      var cap = typeof msg.bitrate === "number" && msg.bitrate > 0 ? msg.bitrate : null;
+      ph.bitrateCap = cap && cap < preset.senderBitrate ? cap : null;
+      ph.bitrateSteppedDown = !!msg.steppedDown && !!ph.bitrateCap;
+      applySenderQuality();
+    }
+    function setupCtrlChannel(pc) {
+      ph.bitrateCap = null; ph.bitrateSteppedDown = false;
+      try {
+        ph.ctrlChannel = pc.createDataChannel("pcc-ctrl");
+        ph.ctrlChannel.onmessage = function (ev) {
+          var msg;
+          try { msg = JSON.parse(ev.data); } catch (e) { return; }
+          if (msg && msg.type === "setBitrate") applyBitrateCap(msg);
+        };
+      } catch (e) { ph.ctrlChannel = null; }
     }
 
     function connectPhoneMqtt() {
@@ -14830,8 +14999,9 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
 
     function startPeer() {
       if (ph.pc) { try { ph.pc.close(); } catch (e) {} }
-      var pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+      var pc = new RTCPeerConnection(ICE_CONFIG);
       ph.pc = pc;
+      setupCtrlChannel(pc);
       if (ph.stream) ph.stream.getTracks().forEach(function (tr) { pc.addTrack(tr, ph.stream); });
       applySenderQuality();
       pc.onicecandidate = function (ev) {
@@ -14865,6 +15035,8 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         if (msg.quality) applyPhoneQuality(msg.quality);
       } else if (msg.type === "setQuality") {
         applyPhoneQuality(msg.quality);
+      } else if (msg.type === "setBitrate") {
+        applyBitrateCap(msg);
       } else if (msg.type === "answer") {
         if (ph.pc && !ph.pc.currentRemoteDescription) {
           ph.pc.setRemoteDescription(new RTCSessionDescription(msg.sdp))
@@ -14979,6 +15151,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       if (ph.brokerHandle) { ph.brokerHandle.stop(); ph.brokerHandle = null; ph.client = null; }
       else if (ph.client) { try { ph.client.end(true); } catch (e) {} ph.client = null; }
       ph.connected = false; ph.started = false; ph.manual = false; ph.torch = false; ph.muted = false;
+      ph.bitrateCap = null; ph.bitrateSteppedDown = false; ph.ctrlChannel = null;
       if (ph.wakeLock) { try { ph.wakeLock.release(); } catch (e) {} ph.wakeLock = null; }
       $("phonePreview").srcObject = null;
       $("phoneLive").hidden = true;
@@ -15066,8 +15239,9 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
 
     function startPmPeer() {
       if (ph.pc) { try { ph.pc.close(); } catch (e) {} }
-      var pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+      var pc = new RTCPeerConnection(ICE_CONFIG);
       ph.pc = pc;
+      setupCtrlChannel(pc);
       if (ph.stream) ph.stream.getTracks().forEach(function (tr) { pc.addTrack(tr, ph.stream); });
       applySenderQuality();
       pc.onicecandidate = function () {};
@@ -15128,6 +15302,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         renderFeedControls(f);
         setFeedStatus(f, f.statusState, f.statusKey);
         f.offTxt.textContent = t("feedConnecting");
+        renderStatsChip(f);
         f.nameEl.textContent = f.name;
       });
       refreshFeedCounts();
