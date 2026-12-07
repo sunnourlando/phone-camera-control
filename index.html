@@ -255,8 +255,10 @@
       .rec-dot { width: 11px; height: 11px; border-radius: 50%; background: var(--red); animation: blink 1.1s steps(2) infinite; }
       @keyframes blink { 50% { opacity: .15; } }
       .rec-timer { font-family: var(--mono); font-size: 16px; direction: ltr; font-variant-numeric: tabular-nums; }
-      .program-stage { position: relative; aspect-ratio: 16 / 9; background: radial-gradient(700px 340px at 50% 42%, #10202e, #04070b 75%); }
+      .program-stage { position: relative; aspect-ratio: 16 / 9; display: flex; align-items: center; justify-content: center; background: radial-gradient(700px 340px at 50% 42%, #10202e, #04070b 75%); }
       .program-stage video { width: 100%; height: 100%; object-fit: contain; display: block; background: transparent; position: relative; z-index: 1; }
+      .program-stage.portrait { aspect-ratio: auto; }
+      .program-stage.portrait video { width: min(100%, calc(min(78vh, 760px) * 9 / 16)); height: auto; aspect-ratio: 9 / 16; object-fit: cover; }
       .program-overlay {
         position: absolute; inset-inline: 0; bottom: 0; z-index: 2; pointer-events: none;
         padding: 26px 16px 12px; display: flex; align-items: center; gap: 10px;
@@ -295,6 +297,7 @@
       .feed-card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow-s); transition: border-color .2s ease, box-shadow .2s ease; }
       .feed-card.is-program { border-color: var(--red); box-shadow: 0 0 0 1px var(--red), var(--shadow-s); }
       .feed-view { position: relative; aspect-ratio: 16 / 9; background: #000; cursor: pointer; }
+      .feed-view.portrait { aspect-ratio: 9 / 16; width: min(100%, 320px); margin-inline: auto; }
       .feed-view video { width: 100%; height: 100%; object-fit: cover; display: block; }
       .feed-view .feed-off {
         position: absolute; inset: 0; display: flex; flex-direction: column; gap: 10px; align-items: center; justify-content: center;
@@ -385,6 +388,7 @@
       .preview-box { position: relative; border-radius: 18px; overflow: hidden; background: #000; border: 1px solid var(--line); box-shadow: var(--shadow); }
       .preview-box video { width: 100%; height: min(58vh, 520px); object-fit: cover; display: block; background: #000; }
       @media (orientation: landscape) { .preview-box video { height: min(72vh, 560px); } }
+      .preview-box.portrait video { aspect-ratio: 9 / 16; height: auto; max-height: 78vh; }
       .preview-box .rec-live {
         position: absolute; top: 12px; inset-inline-start: 12px; background: rgba(0,0,0,.6);
         border: 1px solid rgba(245,184,61,.5); color: var(--amber);
@@ -596,7 +600,7 @@
               <span class="spacer"></span>
               <span class="rec-ind"><span class="rec-dot"></span><span data-i18n="recordingLbl">تسجيل</span> <span class="rec-timer num" id="recTimer">00:00</span></span>
             </div>
-            <div class="program-stage">
+            <div class="program-stage" id="programStage">
               <video id="programVideo" autoplay playsinline></video>
               <div class="program-overlay" id="programOverlay" hidden>
                 <span class="po-name" id="programOverlayName"></span>
@@ -624,6 +628,13 @@
                   <button class="quality-btn on" type="button" data-quality="720" data-i18n="quality720" aria-pressed="true">720p</button>
                   <button class="quality-btn" type="button" data-quality="1080" data-i18n="quality1080" aria-pressed="false">1080p</button>
                   <button class="quality-btn" type="button" data-quality="max" data-i18n="qualityMax" aria-pressed="false">الأقصى</button>
+                </div>
+              </div>
+              <div class="control-group" role="group" data-i18n-aria="aspect" aria-label="أبعاد الفيديو">
+                <span class="control-label" data-i18n="aspect">أبعاد الفيديو</span>
+                <div class="seg" id="aspectSeg">
+                  <button class="aspect-btn on" type="button" data-aspect="16:9" data-i18n="aspect169" aria-pressed="true">16:9</button>
+                  <button class="aspect-btn" type="button" data-aspect="9:16" data-i18n="aspect916" aria-pressed="false">9:16</button>
                 </div>
               </div>
               <div class="control-group" role="group" data-i18n-aria="recFormat" aria-label="صيغة التسجيل">
@@ -13343,6 +13354,14 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     function normalizeQuality(q) { return QUALITY_PRESETS[q] ? q : "720"; }
     function storedQuality() { return normalizeQuality(storeGet("pcc-quality")); }
     function qualityPreset(q) { return QUALITY_PRESETS[normalizeQuality(q)]; }
+    function normalizeAspect(a) { return a === "9:16" ? "9:16" : "16:9"; }
+    function storedAspect() { return normalizeAspect(storeGet("pcc-aspect")); }
+    function captureSize(q, aspect) {
+      var preset = qualityPreset(q);
+      return normalizeAspect(aspect) === "9:16"
+        ? { width: preset.height, height: preset.width }
+        : { width: preset.width, height: preset.height };
+    }
     var MP4_MIMES = ["video/mp4;codecs=avc1.42E01E,mp4a.40.2", "video/mp4"];
     var WEBM_MIMES = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"];
     function firstSupportedMime(list) {
@@ -13397,6 +13416,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         recHint: "يُسجَّل ما يظهر في اللقطة الرئيسية فقط، ويُحفظ الملف على اللابتوب عند التنزيل.",
         quality: "جودة التصوير", quality720: "720p", quality1080: "1080p", qualityMax: "الأقصى",
         qualityApplied: "تم تطبيق جودة {quality} على الموبايلات المتصلة، وستُستخدم للموبايلات القادمة أيضًا.",
+        aspect: "أبعاد الفيديو", aspect169: "16:9", aspect916: "9:16",
         statsChip: "{kbps} kbps · {rtt} ms · فقد {loss}%",
         connDirect: "مباشر", connRelay: "مرحّل",
         toastAutoBitrateDown: "تم خفض معدل البث تلقائيًا لثبات الاتصال",
@@ -13525,6 +13545,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         recHint: "Only the main shot is recorded; the file is saved on the laptop when you download it.",
         quality: "Quality", quality720: "720p", quality1080: "1080p", qualityMax: "Max",
         qualityApplied: "Quality {quality} applied to connected phones, and it will be used for phones that join later.",
+        aspect: "Aspect", aspect169: "16:9", aspect916: "9:16",
         statsChip: "{kbps} kbps · {rtt} ms · {loss}% loss",
         connDirect: "Direct", connRelay: "Relay",
         toastAutoBitrateDown: "Stream bitrate lowered automatically to keep the connection stable.",
@@ -13877,7 +13898,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       recorder: null, recChunks: [], recStart: 0, recTimerInt: null,
       recCanvas: null, recCtx: null, recRaf: null, recStream: null,
       lastRecUrl: null, mqttState: "", mqttKey: "brokerConnecting", qrHintShown: false, brokerHandle: null,
-      quality: storedQuality(),
+      quality: storedQuality(), aspect: storedAspect(),
       recFormatPref: storeGet("pcc-rec-format") === "webm" ? "webm" : "mp4",
       recMime: "", recExt: "mp4", lastRecFormat: ""
     };
@@ -13897,8 +13918,11 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     function startDashboard(roomCode) {
       stopDashboard(true);
       dash.quality = storedQuality();
+      dash.aspect = storedAspect();
       dash.recFormatPref = storeGet("pcc-rec-format") === "webm" ? "webm" : "mp4";
       renderQualityControl();
+      renderAspectControl();
+      updateProgramAspect();
       renderRecFormatControl();
       renderRecDownloadLabel();
       dash.room = (roomCode || randomCode(6)).toUpperCase();
@@ -14011,6 +14035,27 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       btn.addEventListener("click", function () { setDashQuality(btn.getAttribute("data-quality")); });
     });
 
+    function renderAspectControl() {
+      document.querySelectorAll(".aspect-btn").forEach(function (btn) {
+        var on = btn.getAttribute("data-aspect") === dash.aspect;
+        btn.classList.toggle("on", on);
+        btn.setAttribute("aria-pressed", on ? "true" : "false");
+      });
+    }
+    function setDashAspect(next) {
+      dash.aspect = normalizeAspect(next);
+      storeSet("pcc-aspect", dash.aspect);
+      renderAspectControl();
+      updateProgramAspect();
+      Object.keys(dash.feeds).forEach(function (id) {
+        var f = dash.feeds[id];
+        if (!f.local) sendFeedControl(f, { type: "setAspect", aspect: dash.aspect });
+      });
+    }
+    document.querySelectorAll(".aspect-btn").forEach(function (btn) {
+      btn.addEventListener("click", function () { setDashAspect(btn.getAttribute("data-aspect")); });
+    });
+
     function renderRecFormatControl() {
       document.querySelectorAll(".rec-format-btn").forEach(function (btn) {
         var on = btn.getAttribute("data-rec-format") === dash.recFormatPref;
@@ -14052,11 +14097,12 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         if (msg.battery) updateBattery(feed, msg.battery);
         if (msg.width && msg.height) { feed.reportedWidth = msg.width; feed.reportedHeight = msg.height; updateResChip(feed); }
         setFeedStatus(feed, "wait", "stNegotiating");
-        dashSend(phoneId, { type: "welcome", quality: dash.quality });
+        dashSend(phoneId, { type: "welcome", quality: dash.quality, aspect: dash.aspect });
       } else if (msg.type === "offer") {
         var f = dash.feeds[phoneId] || createFeed(phoneId, msg.name || t("phoneDefault"));
         answerOffer(f, msg);
         dashSend(phoneId, { type: "setQuality", quality: dash.quality });
+        dashSend(phoneId, { type: "setAspect", aspect: dash.aspect });
       } else if (msg.type === "ice") {
         var f2 = dash.feeds[phoneId];
         if (f2 && msg.candidate) {
@@ -14281,6 +14327,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         badPolls: 0, cleanSince: 0,
         statusState: "wait", statusKey: "stWaiting",
         card: card,
+        viewEl: card.querySelector(".feed-view"),
         video: card.querySelector("video"),
         offEl: card.querySelector(".feed-off"),
         offTxt: card.querySelector(".fo-txt"),
@@ -14366,6 +14413,23 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       var w = feed.reportedWidth || feed.video.videoWidth;
       var h = feed.reportedHeight || feed.video.videoHeight;
       if (w && h) { feed.resBadge.hidden = false; feed.resBadge.textContent = w + "×" + h; }
+      updateFeedAspect(feed);
+    }
+
+    function updateFeedAspect(feed) {
+      var w = feed.video.videoWidth || feed.reportedWidth;
+      var h = feed.video.videoHeight || feed.reportedHeight;
+      if (w && h && feed.viewEl) feed.viewEl.classList.toggle("portrait", h > w);
+      if (dash.programId === feed.id) updateProgramAspect();
+    }
+    function updateProgramAspect() {
+      var stage = $("programStage");
+      if (!stage) return;
+      var pv = $("programVideo");
+      var portrait = (dash.programId && pv.videoWidth && pv.videoHeight)
+        ? pv.videoHeight > pv.videoWidth
+        : dash.aspect === "9:16";
+      stage.classList.toggle("portrait", portrait);
     }
 
     function updateBattery(feed, info) {
@@ -14441,7 +14505,11 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       var ready = !!feed.stream;
       $("snapBtn").disabled = !ready;
       $("recStartBtn").disabled = !ready || !!dash.recorder;
+      updateFeedAspect(feed);
+      updateProgramAspect();
     }
+    $("programVideo").addEventListener("resize", updateProgramAspect);
+    $("programVideo").addEventListener("loadedmetadata", updateProgramAspect);
 
     /* ---------- Laptop / USB / capture-card camera ---------- */
     $("addLaptopCamBtn").addEventListener("click", function () {
@@ -14495,6 +14563,16 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     }
 
     /* ---------- Recording & snapshot ---------- */
+    function portraitRecordSize() {
+      return dash.quality === "720" ? { width: 720, height: 1280 } : { width: 1080, height: 1920 };
+    }
+    function drawCoverFit(ctx, video, cw, ch) {
+      var vw = video.videoWidth, vh = video.videoHeight;
+      if (!vw || !vh) return;
+      var scale = Math.max(cw / vw, ch / vh);
+      var dw = vw * scale, dh = vh * scale;
+      ctx.drawImage(video, (cw - dw) / 2, (ch - dh) / 2, dw, dh);
+    }
     function fmtTime(sec) {
       var m = Math.floor(sec / 60), s = Math.floor(sec % 60);
       return (m < 10 ? "0" : "") + m + ":" + (s < 10 ? "0" : "") + s;
@@ -14503,13 +14581,23 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       var feed = dash.feeds[dash.programId];
       var pv = $("programVideo");
       if (!feed || !pv.srcObject) return;
-      var w = pv.videoWidth || 1280, h = pv.videoHeight || 720;
+      var recPortrait = dash.aspect === "9:16";
+      var recSize = recPortrait ? portraitRecordSize() : null;
+      var w = recSize ? recSize.width : (pv.videoWidth || 1280);
+      var h = recSize ? recSize.height : (pv.videoHeight || 720);
       if (!dash.recCanvas) { dash.recCanvas = document.createElement("canvas"); dash.recCtx = dash.recCanvas.getContext("2d"); }
       dash.recCanvas.width = w; dash.recCanvas.height = h;
       var draw = function () {
         if (pv.readyState >= 2) {
-          if (dash.recCanvas.width !== (pv.videoWidth || w)) { dash.recCanvas.width = pv.videoWidth; dash.recCanvas.height = pv.videoHeight; }
-          dash.recCtx.drawImage(pv, 0, 0, dash.recCanvas.width, dash.recCanvas.height);
+          if (recPortrait) {
+            if (dash.recCanvas.width !== recSize.width || dash.recCanvas.height !== recSize.height) {
+              dash.recCanvas.width = recSize.width; dash.recCanvas.height = recSize.height;
+            }
+            drawCoverFit(dash.recCtx, pv, recSize.width, recSize.height);
+          } else {
+            if (dash.recCanvas.width !== (pv.videoWidth || w)) { dash.recCanvas.width = pv.videoWidth; dash.recCanvas.height = pv.videoHeight; }
+            dash.recCtx.drawImage(pv, 0, 0, dash.recCanvas.width, dash.recCanvas.height);
+          }
         }
         dash.recRaf = requestAnimationFrame(draw);
       };
@@ -14600,8 +14688,14 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       var pv = $("programVideo");
       if (!pv.videoWidth) { toast(t("toastSnapNotReady"), true); return; }
       var c = document.createElement("canvas");
-      c.width = pv.videoWidth; c.height = pv.videoHeight;
-      c.getContext("2d").drawImage(pv, 0, 0);
+      if (dash.aspect === "9:16") {
+        var snapSize = portraitRecordSize();
+        c.width = snapSize.width; c.height = snapSize.height;
+        drawCoverFit(c.getContext("2d"), pv, snapSize.width, snapSize.height);
+      } else {
+        c.width = pv.videoWidth; c.height = pv.videoHeight;
+        c.getContext("2d").drawImage(pv, 0, 0);
+      }
       c.toBlob(function (blob) {
         if (blob) downloadBlob(blob, t("snapFilePrefix") + "-" + new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-") + ".png");
       }, "image/png");
@@ -14740,7 +14834,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       stream: null, facing: "environment",
       muted: false, torch: false, wakeLock: null,
       battery: null, started: false, manual: false,
-      quality: storedQuality(), actualWidth: 0, actualHeight: 0,
+      quality: storedQuality(), aspect: storedAspect(), actualWidth: 0, actualHeight: 0,
       bitrateCap: null, bitrateSteppedDown: false, ctrlChannel: null,
       statusState: "", statusKey: "", brokerHandle: null
     };
@@ -14787,6 +14881,8 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
 
     function openPhoneCamera(previewEl) {
       ph.quality = storedQuality();
+      ph.aspect = storedAspect();
+      renderPhonePreviewAspect();
       return navigator.mediaDevices.getUserMedia({
         video: qualityVideoConstraints(ph.facing),
         audio: true
@@ -14800,13 +14896,19 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     }
 
     function qualityVideoConstraints(facing) {
-      var preset = qualityPreset(ph.quality);
+      var size = captureSize(ph.quality, ph.aspect);
       return {
         facingMode: facing,
-        width: { ideal: preset.width },
-        height: { ideal: preset.height },
+        width: { ideal: size.width },
+        height: { ideal: size.height },
         frameRate: { ideal: 30 }
       };
+    }
+
+    function renderPhonePreviewAspect() {
+      [$("phonePreview"), $("pmPreview")].forEach(function (v) {
+        if (v && v.parentElement) v.parentElement.classList.toggle("portrait", ph.aspect === "9:16");
+      });
     }
 
     function trackSettings() {
@@ -14850,18 +14952,23 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       }
     }
 
-    function applyPhoneQuality(next) {
+    function applyPhoneQuality(next) { return applyPhoneCapture(next, null); }
+    function applyPhoneAspect(next) { return applyPhoneCapture(null, next); }
+    function applyPhoneCapture(nextQuality, nextAspect) {
       ph.bitrateCap = null; ph.bitrateSteppedDown = false;
-      ph.quality = normalizeQuality(next);
+      if (nextQuality !== null && nextQuality !== undefined) ph.quality = normalizeQuality(nextQuality);
+      if (nextAspect !== null && nextAspect !== undefined) ph.aspect = normalizeAspect(nextAspect);
       storeSet("pcc-quality", ph.quality);
-      var preset = qualityPreset(ph.quality);
+      storeSet("pcc-aspect", ph.aspect);
+      renderPhonePreviewAspect();
+      var size = captureSize(ph.quality, ph.aspect);
       var track = videoTrack();
       if (!track || !track.applyConstraints) {
         return applySenderQuality().then(function () { reportQualityState(); });
       }
       var constraints = {
-        width: { ideal: preset.width },
-        height: { ideal: preset.height },
+        width: { ideal: size.width },
+        height: { ideal: size.height },
         frameRate: { ideal: 30 }
       };
       /* Keep torch/zoom across the resolution change when they are active. */
@@ -14874,8 +14981,8 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       if (advanced.length) constraints.advanced = advanced;
       return track.applyConstraints(constraints).catch(function () {
         return track.applyConstraints({
-          width: { ideal: preset.width },
-          height: { ideal: preset.height },
+          width: { ideal: size.width },
+          height: { ideal: size.height },
           frameRate: { ideal: 30 }
         }).catch(function () {});
       }).then(function () {
@@ -14930,7 +15037,10 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         ph.ctrlChannel.onmessage = function (ev) {
           var msg;
           try { msg = JSON.parse(ev.data); } catch (e) { return; }
-          if (msg && msg.type === "setBitrate") applyBitrateCap(msg);
+          if (!msg) return;
+          if (msg.type === "setBitrate") applyBitrateCap(msg);
+          else if (msg.type === "setAspect") applyPhoneAspect(msg.aspect);
+          else if (msg.type === "setQuality") applyPhoneQuality(msg.quality);
         };
       } catch (e) { ph.ctrlChannel = null; }
     }
@@ -15032,9 +15142,11 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       if (!msg || !msg.type) return;
       if (msg.type === "welcome") {
         if (!ph.pc || ph.pc.iceConnectionState === "closed" || ph.pc.iceConnectionState === "failed") startPeer();
-        if (msg.quality) applyPhoneQuality(msg.quality);
+        if (msg.quality || msg.aspect) applyPhoneCapture(msg.quality, msg.aspect);
       } else if (msg.type === "setQuality") {
         applyPhoneQuality(msg.quality);
+      } else if (msg.type === "setAspect") {
+        applyPhoneAspect(msg.aspect);
       } else if (msg.type === "setBitrate") {
         applyBitrateCap(msg);
       } else if (msg.type === "answer") {
@@ -15295,6 +15407,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     function refreshDynamicText() {
       renderDashMqtt();
       renderQualityControl();
+      renderAspectControl();
       renderRecFormatControl();
       renderRecDownloadLabel();
       Object.keys(dash.feeds).forEach(function (id) {
