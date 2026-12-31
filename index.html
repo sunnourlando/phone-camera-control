@@ -13460,6 +13460,8 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         qrCamUnavail: "كاميرا اللابتوب غير متاحة هنا — استخدم لصق الكود النصي.",
         qrCamFail: "تعذر فتح كاميرا اللابتوب — استخدم لصق الكود النصي من الموبايل.",
         qrReceived: "تم استلام كود الموبايل — جارٍ إنشاء كود الرد…",
+        qrReceivedWait: "تم استلام كود الموبايل — جارٍ إنشاء كود الرد… ({s} ث)",
+        qrAnswerFail: "فشل إنشاء كود الرد — امسح كود الموبايل من جديد. لو اتكررت، اقفل أي VPN على الجهازين واتأكد إنهما على نفس الواي فاي.",
         qrBadCode: "الكود غير صالح — أعد المحاولة بمسح كود الموبايل من جديد.",
         qrPasteBad: "الكود الملصوق غير مكتمل أو غير صالح — تأكد من نسخ الكود كاملًا من الموبايل.",
         qrParts: "تم استلام <b>{got} من {total}</b> أجزاء — أكمل الباقي.",
@@ -13587,6 +13589,8 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         qrCamUnavail: "The laptop camera is not available here — paste the text code instead.",
         qrCamFail: "Could not open the laptop camera — paste the text code from the phone.",
         qrReceived: "Phone code received — creating the answer code…",
+        qrReceivedWait: "Phone code received — creating the answer code… ({s}s)",
+        qrAnswerFail: "Could not create the answer code — scan the phone's code again. If it keeps failing, turn off any VPN on both devices and make sure they are on the same Wi-Fi.",
         qrBadCode: "That code is not valid — try scanning the phone's code again.",
         qrPasteBad: "The pasted code is incomplete or invalid — make sure you copied the phone's full code.",
         qrParts: "Received <b>{got} of {total}</b> parts — add the rest.",
@@ -13736,22 +13740,48 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     }
 
     /* ==================== QR signal codec ==================== */
+    /* Hard deadline for any single pairing step. A step that never
+       settles must surface as a visible error the user can retry,
+       never as a silent hang on "creating the answer code…". */
+    function withTimeout(promise, ms, label) {
+      return new Promise(function (resolve, reject) {
+        var settled = false;
+        var timer = setTimeout(function () {
+          if (settled) return; settled = true;
+          reject(new Error("timeout: " + label));
+        }, ms);
+        Promise.resolve(promise).then(function (v) {
+          if (settled) return; settled = true; clearTimeout(timer); resolve(v);
+        }, function (e) {
+          if (settled) return; settled = true; clearTimeout(timer); reject(e);
+        });
+      });
+    }
     function waitIceComplete(pc) {
       return new Promise(function (resolve) {
         if (pc.iceGatheringState === "complete") { resolve(); return; }
-        var done = false, srflxAt = 0;
-        var timer = setTimeout(fin, 6000);
+        var done = false, srflxAt = 0, startedAt = Date.now();
+        /* Short cap: when STUN is unreachable (blocked UDP, VPN),
+           gathering otherwise sits here for many seconds and the
+           pairing looks frozen. Whatever candidates exist after
+           3s are what the QR carries. */
+        var timer = setTimeout(fin, 3000);
         var poll = setInterval(function () {
           var sdp = pc.localDescription && pc.localDescription.sdp;
-          if (sdp && / typ srflx/.test(sdp)) {
+          if (!sdp) return;
+          if (/ typ srflx/.test(sdp)) {
             /* Reachable address found; a short grace period for any
                remaining candidates, then show the QR instead of
-               waiting for full gathering (which can hang when a
-               STUN server is unreachable). */
+               waiting for full gathering. */
             if (!srflxAt) srflxAt = Date.now();
-            else if (Date.now() - srflxAt > 800) fin();
+            else if (Date.now() - srflxAt > 400) fin();
+          } else if (Date.now() - startedAt > 1500 &&
+                     /a=candidate:\S+ \d+ udp \d+ \d+\.\d+\.\d+\.\d+ \d+ typ host/.test(sdp)) {
+            /* A real LAN address is already gathered and STUN has
+               had its chance; on the same Wi-Fi that is enough. */
+            fin();
           }
-        }, 250);
+        }, 100);
         function fin() {
           if (done) return; done = true;
           clearTimeout(timer); clearInterval(poll);
@@ -13763,11 +13793,23 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       });
     }
     /* TCP host candidates (port 9, tcptype active) never carry this
-       connection; dropping them shrinks the QR payload. */
+       connection; dropping them shrinks the QR payload.
+       Empty lines must go too: the original SDP already ends with
+       CRLF, so appending another one left a blank line at the end
+       and Chrome rejected the whole description ("Failed to parse
+       SessionDescription. Invalid SDP line.") — the answer was
+       never created and pairing froze on "creating the answer…". */
     function stripTcpCandidates(sdp) {
       return String(sdp).split(/\r?\n/).filter(function (ln) {
+        if (!ln) return false;
         return !(ln.indexOf("a=candidate:") === 0 && / tcp /i.test(ln));
       }).join("\r\n") + "\r\n";
+    }
+    /* Same cleanup for an SDP received from the other device, so a
+       phone still running an older cached copy of this page (whose
+       offer carries the blank line) still pairs with this one. */
+    function cleanSdp(sdp) {
+      return String(sdp).split(/\r?\n/).filter(function (ln) { return !!ln; }).join("\r\n") + "\r\n";
     }
     function b64FromBytes(bytes) {
       var s = "", CH = 0x8000;
@@ -13781,14 +13823,17 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       return bytes;
     }
     function pipeThrough(stream, bytes) {
+      var out = new Response(stream.readable).arrayBuffer()
+        .then(function (ab) { return new Uint8Array(ab); });
       var w = stream.writable.getWriter();
-      w.write(bytes); w.close();
-      return new Response(stream.readable).arrayBuffer().then(function (ab) { return new Uint8Array(ab); });
+      return w.write(bytes).then(function () { return w.close(); }).then(function () { return out; });
     }
     function encodeSignal(obj) {
       var bytes = new TextEncoder().encode(JSON.stringify(obj));
       if (window.CompressionStream) {
-        return pipeThrough(new CompressionStream("deflate"), bytes)
+        /* If compression ever stalls, fall back to the plain code
+           instead of hanging the pairing on it. */
+        return withTimeout(pipeThrough(new CompressionStream("deflate"), bytes), 1500, "compress")
           .then(function (c) { return "C1." + b64FromBytes(c); })
           .catch(function () { return "B1." + b64FromBytes(bytes); });
       }
@@ -13799,7 +13844,8 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       var p = (str.indexOf("C1.") === 0 && window.DecompressionStream)
         ? pipeThrough(new DecompressionStream("deflate"), bytes)
         : Promise.resolve(bytes);
-      return p.then(function (b) { return JSON.parse(new TextDecoder().decode(b)); });
+      return withTimeout(p, 4000, "decompress")
+        .then(function (b) { return JSON.parse(new TextDecoder().decode(b)); });
     }
     var QR_CHUNK = 700;
     function splitSignalCode(payload) {
@@ -14860,6 +14906,8 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     }
     function startDashQrScan() {
       stopDashQrScan();
+      var scanBox = document.querySelector(".qr-scan-box");
+      if (scanBox) scanBox.hidden = false;
       if (!window.jsQR) { setQrStatus("qrLibMissing"); return; }
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { setQrStatus("qrCamUnavail"); return; }
       setQrStatus("qrScanOpening");
@@ -14867,7 +14915,10 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         dqr.stream = stream;
         var v = $("qrScanVideo");
         attachStream(v, stream);
-        setQrStatus("qrScanReady");
+        /* A pairing error that restarted the scanner stays visible
+           instead of being overwritten by "camera is on". */
+        if (dqr.errorStatus) { $("qrScanStatus").textContent = dqr.errorStatus; dqr.errorStatus = null; }
+        else setQrStatus("qrScanReady");
         dqr.scanner = startQrScanner(v, handleDashOfferCode, function (pr) {
           if (pr) { dqr.statusKey = null; $("qrScanStatus").innerHTML = tf("qrPartsScan", { got: pr.got, total: pr.total }); }
         });
@@ -14880,29 +14931,60 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       decodeSignal(payload).then(function (obj) {
         if (!obj || obj.k !== "o" || !obj.sdp) throw new Error("bad code");
         stopDashQrScan();
+        /* The scanner camera is off now; don't leave its black box
+           on screen while the answer is being created. */
+        var scanBox = document.querySelector(".qr-scan-box");
+        if (scanBox) scanBox.hidden = true;
         $("qrScanStatus").textContent = t("qrReceived");
         var id = "qr-" + randomId();
         var feed = createFeed(id, t("qrFeedName"));
         feed.qr = true; /* paired by QR: control via data channel */
         setFeedStatus(feed, "wait", "stNegotiating");
         setupManualAnswer(feed, obj.sdp);
-      }).catch(function () {
+      }).catch(function (err) {
+        if (window.console && console.error) console.error("offer code failed:", err);
         $("qrScanStatus").textContent = t("qrBadCode");
         if (!$("qrPairPanel").hidden && $("qrStep2").hidden) startDashQrScan();
       });
     }
     function setupManualAnswer(feed, offerSdp) {
-      if (feed.pc) { try { feed.pc.close(); } catch (e) {} }
-      var pc = new RTCPeerConnection(ICE_CONFIG);
-      feed.pc = pc;
-      pc.onicecandidate = function () {};
-      wireFeedPc(feed, pc);
-      pc.setRemoteDescription(new RTCSessionDescription({ type: "offer", sdp: offerSdp }))
-        .then(function () { return pc.createAnswer(); })
-        .then(function (ans) { return pc.setLocalDescription(ans); })
+      /* Visible progress: elapsed seconds ticking in the status line,
+         so creating the answer never looks frozen. Every step has a
+         hard deadline; any failure shows a clear error and restarts
+         the scanner so the user can simply scan again. */
+      var startedAt = Date.now();
+      var ticker = setInterval(function () {
+        $("qrScanStatus").textContent = tf("qrReceivedWait", {
+          s: Math.max(1, Math.round((Date.now() - startedAt) / 1000))
+        });
+      }, 500);
+      function fail(err) {
+        if (window.console && console.error) console.error("answer creation failed:", err);
+        clearInterval(ticker);
+        setFeedStatus(feed, "err", "stAnswerFail");
+        toast(t("qrAnswerFail"), true);
+        dqr.errorStatus = t("qrAnswerFail");
+        if (!$("qrPairPanel").hidden && $("qrStep2").hidden) startDashQrScan();
+        $("qrScanStatus").textContent = t("qrAnswerFail");
+      }
+      var pc;
+      try {
+        if (feed.pc) { try { feed.pc.close(); } catch (e) {} }
+        pc = new RTCPeerConnection(ICE_CONFIG);
+        feed.pc = pc;
+        pc.onicecandidate = function () {};
+        wireFeedPc(feed, pc);
+      } catch (e) { fail(); return; }
+      withTimeout(pc.setRemoteDescription(new RTCSessionDescription({ type: "offer", sdp: cleanSdp(offerSdp) })), 4000, "setRemoteDescription")
+        .then(function () { return withTimeout(pc.createAnswer(), 4000, "createAnswer"); })
+        .then(function (ans) { return withTimeout(pc.setLocalDescription(ans), 4000, "setLocalDescription"); })
         .then(function () { return waitIceComplete(pc); })
-        .then(function () { return encodeSignal({ k: "a", sdp: stripTcpCandidates(pc.localDescription.sdp) }); })
+        .then(function () {
+          if (!pc.localDescription || !pc.localDescription.sdp) throw new Error("no local description");
+          return encodeSignal({ k: "a", sdp: stripTcpCandidates(pc.localDescription.sdp) });
+        })
         .then(function (payload) {
+          clearInterval(ticker);
           var parts = splitSignalCode(payload);
           $("qrAnswerText").value = parts.join("\n");
           $("qrStep1").hidden = true;
@@ -14912,7 +14994,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
           setFeedStatus(feed, "wait", "stAnswerWait");
           toast(t("toastAnswerReady"));
         })
-        .catch(function () { setFeedStatus(feed, "err", "stAnswerFail"); });
+        .catch(fail);
     }
 
     /* ============================================================
@@ -15461,8 +15543,8 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         else if (st === "disconnected") setPmStatus("wait", "pmWeak");
         else if (st === "checking") setPmStatus("wait", "pmChecking");
       };
-      pc.createOffer()
-        .then(function (offer) { return pc.setLocalDescription(offer); })
+      withTimeout(pc.createOffer(), 4000, "createOffer")
+        .then(function (offer) { return withTimeout(pc.setLocalDescription(offer), 4000, "setLocalDescription"); })
         .then(function () { return waitIceComplete(pc); })
         .then(function () { return encodeSignal({ k: "o", sdp: stripTcpCandidates(pc.localDescription.sdp) }); })
         .then(function (payload) {
@@ -15478,7 +15560,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     function applyPmAnswer(payload) {
       decodeSignal(payload).then(function (obj) {
         if (!obj || obj.k !== "a" || !obj.sdp) throw new Error("bad code");
-        return ph.pc.setRemoteDescription(new RTCSessionDescription({ type: "answer", sdp: obj.sdp }));
+        return withTimeout(ph.pc.setRemoteDescription(new RTCSessionDescription({ type: "answer", sdp: cleanSdp(obj.sdp) })), 4000, "setRemoteDescription");
       }).then(function () {
         applySenderQuality();
         if (pm.cycler) pm.cycler.stop();
