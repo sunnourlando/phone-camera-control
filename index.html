@@ -13814,22 +13814,53 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
          srflx is kept only when host candidates are mDNS ".local"
          names (Chrome on Android), which may not resolve across
          devices; then the NAT address is the reachable one. */
+      function candAddr(ln) {
+        var m = ln.match(/^a=candidate:\S+ \d+ udp \d+ (\S+) \d+ typ (\w+)/i);
+        return m ? { addr: m[1], typ: m[2].toLowerCase() } : null;
+      }
       var hasRealHost = lines.some(function (ln) {
         return ln.indexOf("a=candidate:") === 0 && / udp /i.test(ln) &&
           / typ host/.test(ln) && ln.indexOf(".local") === -1;
+      });
+      /* Force the IPv4 LAN pair when a usable IPv4 host exists.
+         Observed 2026-12-31 on Noor's devices (no VPN): ICE
+         nominated an IPv6 ULA host pair (fdd8:...) and reported
+         ice=connected / pair succeeded, but DTLS stayed
+         "connecting" forever — no frames, no control channel.
+         Chrome prefers IPv6 host candidates, yet the return UDP
+         path on that IPv6 pair was blocked (Windows firewall on
+         a Public network and/or Brave on Android not answering
+         DTLS over IPv6), while the plain IPv4 LAN path is the
+         one this same-Wi-Fi tool is built for. Dropping IPv6
+         host candidates whenever a real IPv4 host candidate is
+         present removes that dead pair from nomination entirely.
+         Loopback/link-local IPv4 does not count as usable, and
+         with no usable IPv4 the IPv6 candidates stay untouched. */
+      var hasIpv4Host = lines.some(function (ln) {
+        var c = candAddr(ln);
+        return !!c && c.typ === "host" &&
+          /^\d+\.\d+\.\d+\.\d+$/.test(c.addr) &&
+          !/^(0\.|127\.|169\.254\.)/.test(c.addr);
       });
       return lines.filter(function (ln) {
         if (ln.indexOf("a=candidate:") !== 0) return true;
         if (/ tcp /i.test(ln)) return false;
         if (hasRealHost && / typ (srflx|relay|prflx)/.test(ln)) return false;
+        if (hasIpv4Host) {
+          var c = candAddr(ln);
+          if (c && c.typ === "host" && c.addr.indexOf(":") !== -1) return false;
+        }
         return true;
       }).join("\r\n") + "\r\n";
     }
     /* Same cleanup for an SDP received from the other device, so a
        phone still running an older cached copy of this page (whose
-       offer carries the blank line) still pairs with this one. */
+       offer carries the blank line, and unfiltered IPv6/srflx
+       candidates) still pairs with this one on the IPv4 LAN pair:
+       filtering the remote description here forces IPv4 even if
+       only one of the two devices refreshed to this version. */
     function cleanSdp(sdp) {
-      return String(sdp).split(/\r?\n/).filter(function (ln) { return !!ln; }).join("\r\n") + "\r\n";
+      return stripTcpCandidates(sdp);
     }
     function b64FromBytes(bytes) {
       var s = "", CH = 0x8000;
@@ -14245,15 +14276,20 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
        black" without guessing. */
     function candidateSummary(sdp) {
       if (!sdp) return "none";
-      var counts = {}, mdns = 0, lines = String(sdp).split(/\r?\n/);
+      var counts = {}, mdns = 0, v4 = 0, v6 = 0, lines = String(sdp).split(/\r?\n/);
       lines.forEach(function (ln) {
         if (ln.indexOf("a=candidate:") !== 0) return;
         var m = ln.match(/ typ (\w+)/);
         var typ = m ? m[1] : "?";
         counts[typ] = (counts[typ] || 0) + 1;
         if (ln.indexOf(".local") !== -1) mdns++;
+        var a = ln.match(/^a=candidate:\S+ \d+ \w+ \d+ (\S+) \d+ typ /i);
+        if (a && a[1].indexOf(":") !== -1) v6++;
+        else if (a && /^\d+\.\d+\.\d+\.\d+$/.test(a[1])) v4++;
       });
       var parts = Object.keys(counts).map(function (k) { return k + ":" + counts[k]; });
+      if (v4) parts.push("v4:" + v4);
+      if (v6) parts.push("v6:" + v6);
       if (mdns) parts.push("mdns:" + mdns);
       return parts.length ? parts.join(" ") : "none";
     }
