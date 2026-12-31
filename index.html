@@ -484,6 +484,26 @@
       .toast.error { border-color: rgba(229,72,77,.6); }
       .toast.error::before { background: var(--red); }
       @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } }
+      /* ---------- Simple mode: preview + start/stop only ---------- */
+      #logoSettingsBtn, #addLaptopCamBtn, #snapBtn, #guidesBtn, #fullscreenBtn,
+      .control-group, .program-bar .hint, #recDownload, .feeds-head, #feedsGrid,
+      #emptyFeeds, .session-meta, .review-guides, .field, #qrPasteBtn,
+      #qrCopyAnswerBtn, #pmCopyOfferBtn, #pmApplyAnswerBtn { display: none !important; }
+      .phone-bar .rbtn-wrap:has(#pmSwitchBtn),
+      .phone-bar .rbtn-wrap:has(#pmTorchBtn),
+      .phone-bar .rbtn-wrap:has(#pmMuteBtn) { display: none !important; }
+      .program-stage { aspect-ratio: auto; height: min(66vh, 780px); min-height: 320px; background: #000; }
+      .program-stage video, .program-stage.portrait video {
+        width: 100%; height: 100%; aspect-ratio: auto; object-fit: contain; background: #000;
+      }
+      .program-bar { justify-content: center; padding: 16px; }
+      .program-bar .btn.record, .program-bar #recStopBtn {
+        flex: 1 1 240px; max-width: 380px; min-height: 64px; font-size: 19px; font-weight: 800;
+      }
+      #pmRecCard .pm-rec-row { display: flex; gap: 10px; }
+      #pmRecCard .pm-rec-row .btn { flex: 1; min-height: 60px; font-size: 17px; font-weight: 800; }
+      #pmRecStatus { font-weight: 800; font-size: 16px; margin-bottom: 12px; text-align: center; }
+      #pmRecDownload { width: 100%; min-height: 56px; font-size: 17px; font-weight: 800; margin-top: 10px; }
     </style>
   </head>
   <body>
@@ -618,7 +638,7 @@
               <span class="rec-ind"><span class="rec-dot"></span><span data-i18n="recordingLbl">تسجيل</span> <span class="rec-timer num" id="recTimer">00:00</span></span>
             </div>
             <div class="program-stage" id="programStage">
-              <video id="programVideo" autoplay playsinline></video>
+              <video id="programVideo" autoplay playsinline muted></video>
               <div class="review-guides" id="reviewGuides" hidden aria-hidden="true"><span class="rg-safe"></span><span class="rg-center"></span></div>
               <div class="program-overlay" id="programOverlay" hidden>
                 <span class="po-name" id="programOverlayName"></span>
@@ -704,7 +724,7 @@
 
         <div class="phone-card phone-setup-simple" id="phoneSetup">
           <h1 data-i18n="phoneSetupTitle">كاميرا الموبايل</h1>
-          <p class="sub" data-i18n="phoneSetupSub">دوس الزرار ده، الكاميرا الخلفية هتفتح وهيظهر كود توصيل على شاشة الفون. قرّبه من كاميرا اللاب، وبعدين امسح كود الرد من شاشة اللاب. الريفيو والتسجيل من اللاب.</p>
+          <p class="sub" data-i18n="phoneSetupSub">دوس الزرار ده، الكاميرا الخلفية هتفتح وهيظهر كود توصيل على شاشة الفون. قرّبه من كاميرا اللاب، وبعدين امسح كود الرد من شاشة اللاب. التسجيل والحفظ على الفون، واللاب ريفيو وتشغيل وإيقاف بس.</p>
           <button class="btn primary one-tap-btn" id="phoneStartBtn" type="button">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
             <span id="phoneStartLbl" data-i18n="connectBtn">افتح الكاميرا الخلفية واعرض كود التوصيل</span>
@@ -721,6 +741,14 @@
           </div>
           <div class="preview-box">
             <video id="pmPreview" autoplay playsinline muted></video>
+          </div>
+          <div class="phone-card" id="pmRecCard">
+            <div id="pmRecStatus" data-i18n="pmRecReady">جاهز للتسجيل — الفيديو بيتحفظ على الفون</div>
+            <div class="pm-rec-row">
+              <button class="btn record" id="pmRecStartBtn" type="button" disabled><span data-i18n="recStart">بدء التسجيل</span></button>
+              <button class="btn" id="pmRecStopBtn" type="button" disabled><span data-i18n="recStop">إيقاف التسجيل</span></button>
+            </div>
+            <a class="btn primary" id="pmRecDownload" href="#" download hidden><span data-i18n="pmRecSave">حفظ الفيديو على الفون</span></a>
           </div>
           <div class="phone-card" id="pmOfferCard">
             <h1 style="font-size:19px" data-i18n="pmStep1T">١ — اعرض هذا الكود على كاميرا اللابتوب</h1>
@@ -13253,6 +13281,26 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     var CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
     function $(id) { return document.getElementById(id); }
+    /* Every preview video is muted + playsinline and played explicitly.
+       An unmuted remote stream is blocked by autoplay policy and the
+       picture stays black even though the connection is fine. */
+    function playVideo(v) {
+      if (!v) return;
+      v.muted = true; v.playsInline = true; v.autoplay = true;
+      try {
+        var pr = v.play();
+        if (pr && pr.catch) pr.catch(function () {
+          setTimeout(function () {
+            try { var q = v.play(); if (q && q.catch) q.catch(function () {}); } catch (e) {}
+          }, 400);
+        });
+      } catch (e) {}
+    }
+    function attachStream(v, stream) {
+      if (!v) return;
+      if (v.srcObject !== stream) v.srcObject = stream;
+      if (stream) playVideo(v);
+    }
     /* Preferences live in memory for this session only — no browser storage,
        so the page can be shared/published as a plain static page. */
     var sessionStore = {};
@@ -13266,7 +13314,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       "1080": { width: 1920, height: 1080, senderBitrate: 6000000, recordBitrate: 16000000 },
       "max": { width: 3840, height: 2160, senderBitrate: 12000000, recordBitrate: 16000000 }
     };
-    function normalizeQuality(q) { return QUALITY_PRESETS[q] ? q : "720"; }
+    function normalizeQuality(q) { return QUALITY_PRESETS[q] ? q : "1080"; }
     function storedQuality() { return normalizeQuality(storeGet("pcc-quality")); }
     function qualityPreset(q) { return QUALITY_PRESETS[normalizeQuality(q)]; }
     function normalizeAspect(a) { return a === "9:16" ? "9:16" : "16:9"; }
@@ -13301,7 +13349,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         phoneCardWhere: "افتح زرار التوصيل ←",
         backEnd: "أنا مش على اللاب — بدّل الجهاز", backHome: "أنا مش على الفون — بدّل الجهاز",
         waitTitle: "في انتظار الموبايل…", waitTitleOn: "الموبايل متصل",
-        waitSub: "الربط مباشر بين الفون واللاب بكودين QR — من غير أي خادم وسيط. بعد الربط الريفيو هيظهر هنا وتتحكم في التسجيل من اللاب.",
+        waitSub: "بعد الربط الريفيو هيظهر هنا، وتشغّل وتوقف التسجيل من اللاب. التسجيل والحفظ على الفون نفسه.",
         waitNote: "لازم الفون واللاب يكونوا على نفس شبكة الواي فاي.",
         pairStep1: "على الفون دوس الزرار الأخضر — هيظهر كود توصيل", pairStep2: "هنا دوس «وصّل موبايل بـ QR» وقرّب شاشة الفون من كاميرا اللاب", pairStep3: "على الفون دوس «مسح كود الرد» ووجّهه للكود اللي هيظهر هنا",
         dashPillReady: "جاهز — وصّل الفون بـ QR", dashPillOn: "الموبايل متصل — الريفيو شغال",
@@ -13320,7 +13368,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         reviewReady: "ريفيو مباشر — ظبط زاوية التصوير", reviewRear: "الكاميرا الخلفية — ظبط زاوية التصوير", reviewFront: "الكاميرا الأمامية — ظبط زاوية التصوير", reviewRecording: "التسجيل شغال — الريفيو لسه ظاهر",
         guides: "شبكة التكوين", fullscreen: "ملء الشاشة", exitFullscreen: "خروج من ملء الشاشة", toastFullscreenFail: "المتصفح منع ملء الشاشة هنا.",
         programEmptyT: "الريفيو هيظهر هنا", programEmptyD: "وصّل الفون بالخطوات اللي فوق، والريفيو المباشر هيظهر هنا قبل التسجيل وأثناءه عشان تظبط زاوية التصوير.",
-        recStart: "بدء التسجيل", recStop: "إيقاف التسجيل", snap: "التقاط صورة", recDownload: "تنزيل التسجيل ({format})",
+        recStart: "بدء التسجيل", recStop: "إيقاف التسجيل", pmRecReady: "جاهز للتسجيل — الفيديو بيتحفظ على الفون", pmRecOn: "بيسجّل دلوقتي على الفون", pmRecSaved: "اتحفظ على الفون — لو التنزيل ما بدأش دوس الزرار الأخضر", pmRecSave: "حفظ الفيديو على الفون", snap: "التقاط صورة", recDownload: "تنزيل التسجيل ({format})",
         recHint: "الريفيو شغال قبل التسجيل وأثناءه عشان تظبط الزاوية. شبكة التكوين للمساعدة فقط ومش بتظهر في الفيديو المسجل، والملف بيتحفظ على اللابتوب عند التنزيل.",
         quality: "جودة التصوير", quality720: "720p", quality1080: "1080p", qualityMax: "الأقصى",
         qualityApplied: "تم تطبيق جودة {quality} على الموبايلات المتصلة، وستُستخدم للموبايلات القادمة أيضًا.",
@@ -13333,12 +13381,12 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         camerasTitle: "الكاميرات", noCameras: "لا توجد كاميرات بعد",
         emptyFeedsT: "في انتظار أول كاميرا", emptyFeedsD: "وصّل الفون بالخطوات اللي فوق، والصورة هتظهر هنا لوحدها.",
         phoneSetupTitle: "كاميرا الموبايل",
-        phoneSetupSub: "دوس الزرار ده، الكاميرا الخلفية هتفتح وهيظهر كود توصيل على شاشة الفون. قرّبه من كاميرا اللاب، وبعدين امسح كود الرد من شاشة اللاب. الريفيو والتسجيل من اللاب.",
+        phoneSetupSub: "دوس الزرار ده، الكاميرا الخلفية هتفتح وهيظهر كود توصيل على شاشة الفون. قرّبه من كاميرا اللاب، وبعدين امسح كود الرد من شاشة اللاب. التسجيل والحفظ على الفون، واللاب ريفيو وتشغيل وإيقاف بس.",
         connectBtn: "افتح الكاميرا الخلفية واعرض كود التوصيل", 
         
         
         switchCam: "تبديل الكاميرا", torch: "الفلاش", mute: "كتم الصوت", unmute: "إلغاء الكتم", stopStream: "إيقاف البث",
-        phoneNote: "ثبّت الموبايل وسيب الشاشة دي مفتوحة وموصولة بالشاحن. الريفيو ظاهر على اللابتوب، وبدء التسجيل وإيقافه من هناك.",
+        phoneNote: "ثبّت الموبايل وسيب الشاشة دي مفتوحة. التسجيل بيتحفظ على الفون، واللاب للريفيو والتشغيل والإيقاف بس.",
         pmSub: "اتصال مباشر بين الفون واللاب على نفس الواي فاي",
         pmStep1T: "١ — اعرض هذا الكود على كاميرا اللابتوب",
         pmStep1D: "في لوحة التحكم على اللاب اضغط «وصّل موبايل بـ QR» وقرّب شاشة الفون دي من كاميرا اللاب. لو الكود مقسّم لأجزاء، انتظر حتى يمرّ عليها كلها.",
@@ -13364,7 +13412,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         phoneDefault: "موبايل", qrFeedName: "موبايل", laptopCamName: "كاميرا اللابتوب",
         camCount1: "كاميرا واحدة", camCountN: "كاميرات",
         toastPhoneLeft: "غادر الموبايل الجلسة.", toastDropped: "تم قطع اتصال «{name}».",
-        toastRecStart: "بدأ التسجيل — الريفيو لسه ظاهر قدامك.", toastRecDone: "انتهى التسجيل — اضغط «تنزيل التسجيل» لحفظ الملف.",
+        toastRecStart: "بدأ التسجيل على الفون.", toastRecDone: "خلص التسجيل واتحفظ على الفون.",
         toastRecUnsupported: "متصفحك لا يدعم التسجيل بهذه الطريقة.", toastSnapNotReady: "الصورة غير جاهزة بعد.",
         toastLaptopAdded: "تمت إضافة كاميرا اللابتوب. كاميرات USB وكروت التقاط HDMI تظهر هنا بنفس الطريقة.",
         toastAnswerReady: "كود الرد جاهز — اعرضه على الموبايل ليمسحه.",
@@ -13442,7 +13490,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         reviewReady: "Live preview — frame your shot", reviewRear: "Rear camera — frame your shot", reviewFront: "Front camera — frame your shot", reviewRecording: "Recording — preview still live",
         guides: "Composition grid", fullscreen: "Full screen", exitFullscreen: "Exit full screen", toastFullscreenFail: "The browser blocked full screen here.",
         programEmptyT: "The preview will appear here", programEmptyD: "Connect the phone with the steps above; the live preview appears here before and during recording so you can frame the shot.",
-        recStart: "Start recording", recStop: "Stop recording", snap: "Take snapshot", recDownload: "Download recording ({format})",
+        recStart: "Start recording", recStop: "Stop recording", pmRecReady: "Ready to record — the video is saved on the phone", pmRecOn: "Recording now on the phone", pmRecSaved: "Saved on the phone — if the download did not start, tap the green button", pmRecSave: "Save video on the phone", snap: "Take snapshot", recDownload: "Download recording ({format})",
         recHint: "The preview stays live before and during recording so you can frame the shot. The composition grid is only a guide and is not in the recorded video; the file is saved on the laptop when you download it.",
         quality: "Quality", quality720: "720p", quality1080: "1080p", qualityMax: "Max",
         qualityApplied: "Quality {quality} applied to connected phones, and it will be used for phones that join later.",
@@ -13455,12 +13503,12 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         camerasTitle: "Cameras", noCameras: "No cameras yet",
         emptyFeedsT: "Waiting for the first camera", emptyFeedsD: "Connect the phone with the steps above and the picture appears here.",
         phoneSetupTitle: "Phone Camera",
-        phoneSetupSub: "Press this button: the rear camera opens and a connection code appears on the phone screen. Hold it up to the laptop camera, then scan the answer code from the laptop screen. Preview and recording are on the laptop.",
+        phoneSetupSub: "Press this button: the rear camera opens and a connection code appears on the phone screen. Hold it up to the laptop camera, then scan the answer code from the laptop screen. Recording is saved on the phone; the laptop is preview + start/stop only.",
         connectBtn: "Open the rear camera & show the connection code", 
         
         
         switchCam: "Switch camera", torch: "Flash", mute: "Mute", unmute: "Unmute", stopStream: "Stop",
-        phoneNote: "Mount the phone and keep this screen open and plugged in. The preview is on the laptop, and recording starts/stops from there.",
+        phoneNote: "Mount the phone and keep this screen open. Recording is saved on the phone; the laptop is only preview + start/stop.",
         pmSub: "Direct connection between phone and laptop on the same Wi-Fi",
         pmStep1T: "1 — Show this code to the laptop camera",
         pmStep1D: "In the dashboard on the laptop press “Connect a phone with QR” and hold this phone screen up to the laptop camera. If the code is split into parts, wait until it cycles through all of them.",
@@ -13486,7 +13534,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         phoneDefault: "Phone", qrFeedName: "Phone", laptopCamName: "Laptop camera",
         camCount1: "1 camera", camCountN: "cameras",
         toastPhoneLeft: "The phone left the session.", toastDropped: "Disconnected “{name}”.",
-        toastRecStart: "Recording started — the preview is still live.", toastRecDone: "Recording finished — press “Download recording” to save the file.",
+        toastRecStart: "Recording started on the phone.", toastRecDone: "Recording finished and saved on the phone.",
         toastRecUnsupported: "Your browser does not support recording this way.", toastSnapNotReady: "The picture is not ready yet.",
         toastLaptopAdded: "Laptop camera added. USB webcams and HDMI capture cards appear here the same way.",
         toastAnswerReady: "The answer code is ready — show it to the phone to scan.",
@@ -13810,7 +13858,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       lastRecUrl: null, statusState: "wait", statusKey: "dashPillReady",
       quality: storedQuality(), aspect: storedAspect(),
       recFormatPref: storeGet("pcc-rec-format") === "webm" ? "webm" : "mp4",
-      recMime: "", recExt: "mp4", lastRecFormat: "", guidesOn: true
+      recMime: "", recExt: "mp4", lastRecFormat: "", guidesOn: false, recording: false, recStartedAt: 0
     };
 
     function renderDashStatus() {
@@ -13844,8 +13892,9 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     function dashSend(phoneId, msg) {
       var feed = dash.feeds[phoneId];
       if (feed && feed.ctrlChannel && feed.ctrlChannel.readyState === "open") {
-        try { feed.ctrlChannel.send(JSON.stringify(msg)); } catch (e) {}
+        try { feed.ctrlChannel.send(JSON.stringify(msg)); return true; } catch (e) {}
       }
+      return false;
     }
 
     /* ---------- Quality + recording-format controls ---------- */
@@ -13938,8 +13987,6 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         if (msg.facing) { feed.facing = msg.facing; feed.facingKnown = true; if (dash.programId === phoneId) renderReviewState(); }
         if (msg.battery) updateBattery(feed, msg.battery);
         if (msg.width && msg.height) { feed.reportedWidth = msg.width; feed.reportedHeight = msg.height; updateResChip(feed); }
-        dashSend(phoneId, { type: "setQuality", quality: dash.quality });
-        dashSend(phoneId, { type: "setAspect", aspect: dash.aspect });
       } else if (msg.type === "caps") {
         applyCaps(feed, msg);
         if (msg.facing) { feed.facing = msg.facing; feed.facingKnown = true; if (dash.programId === phoneId) renderReviewState(); }
@@ -13955,6 +14002,10 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         }
       } else if (msg.type === "battery") {
         updateBattery(feed, msg);
+      } else if (msg.type === "recState") {
+        if (dash.programId === phoneId) {
+          setDashRecording(!!msg.recording, msg.elapsedMs || 0);
+        }
       } else if (msg.type === "bye") {
         removeFeed(phoneId, t("toastPhoneLeft"));
       }
@@ -13966,15 +14017,13 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       feed.autoBitrate = qualityPreset(dash.quality).senderBitrate;
       pc.ondatachannel = function (ev) {
         feed.ctrlChannel = ev.channel;
-        ev.channel.onopen = function () {
-          dashSend(feed.id, { type: "setQuality", quality: dash.quality });
-          dashSend(feed.id, { type: "setAspect", aspect: dash.aspect });
-        };
+        ev.channel.onopen = function () {};
         ev.channel.onmessage = function (m) {
           try {
             var msg = JSON.parse(m.data);
             if (msg && (msg.type === "hello" || msg.type === "state" || msg.type === "caps" ||
-                msg.type === "qualityState" || msg.type === "battery" || msg.type === "bye")) {
+                msg.type === "qualityState" || msg.type === "battery" || msg.type === "bye" ||
+                msg.type === "recState")) {
               handleDashMessage(feed.id, msg);
             }
           } catch (e) {}
@@ -13982,12 +14031,24 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       };
       startFeedStats(feed);
       pc.ontrack = function (ev) {
-        feed.stream = ev.streams[0] || new MediaStream([ev.track]);
-        feed.video.srcObject = feed.stream;
+        if (ev.streams && ev.streams[0]) feed.stream = ev.streams[0];
+        else {
+          if (!feed.stream) feed.stream = new MediaStream();
+          if (!feed.stream.getTrackById(ev.track.id)) feed.stream.addTrack(ev.track);
+        }
+        attachStream(feed.video, feed.stream);
+        if (dash.programId === feed.id) attachStream($("programVideo"), feed.stream);
+        var dt = document.querySelector(".dash-top");
+        if (dt) dt.style.display = "none";
+        closeQrPair();
+        ev.track.onunmute = function () {
+          playVideo(feed.video);
+          if (dash.programId === feed.id) playVideo($("programVideo"));
+        };
         feed.offEl.hidden = true;
         updateResChip(feed);
         var current = dash.feeds[dash.programId];
-        var shouldSelect = !dash.recorder && (!current || current.id === feed.id || !current.stream || (current.local && !feed.local));
+        var shouldSelect = !dash.recording && (!current || current.id === feed.id || !current.stream || (current.local && !feed.local));
         if (shouldSelect) {
           setProgram(feed.id);
           if (!feed.reviewScrolled) {
@@ -14297,6 +14358,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         $("programOverlay").hidden = true;
         $("programEmpty").hidden = false;
         $("recStartBtn").disabled = true; $("snapBtn").disabled = true;
+        setDashRecording(false, 0);
         renderReviewState(); syncReviewGuides();
         if (dash.feedOrder.length) setProgram(dash.feedOrder[0]);
       }
@@ -14329,14 +14391,13 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       dash.programId = id;
       Object.keys(dash.feeds).forEach(function (k) { dash.feeds[k].card.classList.toggle("is-program", k === id); });
       var pv = $("programVideo");
-      pv.srcObject = feed.stream || null;
-      pv.muted = !!feed.local;
+      attachStream(pv, feed.stream || null);
       syncProgramLabels();
       $("programOverlay").hidden = !feed.stream;
       $("programEmpty").hidden = !!feed.stream;
       var ready = !!feed.stream;
       $("snapBtn").disabled = !ready;
-      $("recStartBtn").disabled = !ready || !!dash.recorder;
+      $("recStartBtn").disabled = !ready || dash.recording;
       updateFeedAspect(feed);
       updateProgramAspect();
       renderReviewState();
@@ -14347,7 +14408,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       var el = $("reviewState");
       if (el) {
         var key = "reviewReady";
-        if (dash.recorder) key = "reviewRecording";
+        if (dash.recording) key = "reviewRecording";
         else if (feed && feed.facingKnown) key = (feed.local ? feed.localFacing : feed.facing) === "user" ? "reviewFront" : "reviewRear";
         el.textContent = t(key);
       }
@@ -14397,7 +14458,9 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       reviewRo.observe($("programVideo"));
     }
     $("programVideo").addEventListener("resize", function () { updateProgramAspect(); requestAnimationFrame(syncReviewGuides); });
-    $("programVideo").addEventListener("loadedmetadata", function () { updateProgramAspect(); requestAnimationFrame(syncReviewGuides); });
+    $("programVideo").addEventListener("loadedmetadata", function () { updateProgramAspect(); playVideo($("programVideo")); requestAnimationFrame(syncReviewGuides); });
+    $("programVideo").addEventListener("canplay", function () { playVideo($("programVideo")); });
+    $("programStage").addEventListener("click", function () { playVideo($("programVideo")); });
 
     /* ---------- Laptop / USB / capture-card camera ---------- */
     $("addLaptopCamBtn").addEventListener("click", function () {
@@ -14409,8 +14472,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         audio: true
       }).then(function (stream) {
         feed.stream = stream;
-        feed.video.srcObject = stream;
-        feed.video.muted = true;
+        attachStream(feed.video, stream);
         feed.offEl.hidden = true;
         updateResChip(feed);
         setFeedStatus(feed, "on", "stLocal");
@@ -14440,7 +14502,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       }).then(function (stream) {
         feed.stream.getTracks().forEach(function (tr) { tr.stop(); });
         feed.stream = stream;
-        feed.video.srcObject = stream;
+        attachStream(feed.video, stream);
         feed.facing = feed.localFacing; feed.facingKnown = true;
         updateResChip(feed);
         if (dash.programId === feed.id) setProgram(feed.id);
@@ -14466,93 +14528,39 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       var m = Math.floor(sec / 60), s = Math.floor(sec % 60);
       return (m < 10 ? "0" : "") + m + ":" + (s < 10 ? "0" : "") + s;
     }
+    /* Laptop is only a remote: start/stop commands go to the phone,
+       which records and saves the file on itself. */
+    function setDashRecording(on, elapsedMs) {
+      dash.recording = !!on;
+      $("programCard").classList.toggle("recording", dash.recording);
+      $("recStartBtn").disabled = dash.recording || !dash.programId;
+      $("recStopBtn").disabled = !dash.recording;
+      clearInterval(dash.recTimerInt);
+      if (dash.recording) {
+        dash.recStartedAt = Date.now() - (elapsedMs || 0);
+        var tick = function () { $("recTimer").textContent = fmtTime((Date.now() - dash.recStartedAt) / 1000); };
+        tick();
+        dash.recTimerInt = setInterval(tick, 500);
+      } else {
+        $("recTimer").textContent = "00:00";
+      }
+      renderReviewState();
+    }
     $("recStartBtn").addEventListener("click", function () {
       var feed = dash.feeds[dash.programId];
-      var pv = $("programVideo");
-      if (!feed || !pv.srcObject) return;
-      var recPortrait = dash.aspect === "9:16";
-      var recSize = recPortrait ? portraitRecordSize() : null;
-      var w = recSize ? recSize.width : (pv.videoWidth || 1280);
-      var h = recSize ? recSize.height : (pv.videoHeight || 720);
-      if (!dash.recCanvas) { dash.recCanvas = document.createElement("canvas"); dash.recCtx = dash.recCanvas.getContext("2d"); }
-      dash.recCanvas.width = w; dash.recCanvas.height = h;
-      var draw = function () {
-        if (pv.readyState >= 2) {
-          if (recPortrait) {
-            if (dash.recCanvas.width !== recSize.width || dash.recCanvas.height !== recSize.height) {
-              dash.recCanvas.width = recSize.width; dash.recCanvas.height = recSize.height;
-            }
-            drawCoverFit(dash.recCtx, pv, recSize.width, recSize.height);
-          } else {
-            if (dash.recCanvas.width !== (pv.videoWidth || w)) { dash.recCanvas.width = pv.videoWidth; dash.recCanvas.height = pv.videoHeight; }
-            dash.recCtx.drawImage(pv, 0, 0, dash.recCanvas.width, dash.recCanvas.height);
-          }
-        }
-        dash.recRaf = requestAnimationFrame(draw);
-      };
-      draw();
-      var stream = dash.recCanvas.captureStream(30);
-      if (feed.stream) feed.stream.getAudioTracks().forEach(function (tr) { stream.addTrack(tr); });
-      dash.recStream = stream;
-      var recFmt = pickRecordingFormat();
-      var recOpts = {
-        videoBitsPerSecond: qualityPreset(dash.quality).recordBitrate,
-        audioBitsPerSecond: 128000
-      };
-      if (recFmt.mime) recOpts.mimeType = recFmt.mime;
-      try {
-        dash.recorder = new MediaRecorder(stream, recOpts);
-      } catch (e) {
-        if (recFmt.ext !== "mp4") {
-          cancelAnimationFrame(dash.recRaf);
-          toast(t("toastRecUnsupported"), true);
-          return;
-        }
-        /* MP4 claimed support but the constructor rejected it: retry as WebM. */
-        try {
-          var fbMime = firstSupportedMime(WEBM_MIMES);
-          var fbOpts = {
-            videoBitsPerSecond: recOpts.videoBitsPerSecond,
-            audioBitsPerSecond: recOpts.audioBitsPerSecond
-          };
-          if (fbMime) fbOpts.mimeType = fbMime;
-          dash.recorder = new MediaRecorder(stream, fbOpts);
-          recFmt = { mime: fbMime, ext: "webm", format: "WebM", fellBack: true };
-        } catch (e2) {
-          cancelAnimationFrame(dash.recRaf);
-          toast(t("toastRecUnsupported"), true);
-          return;
-        }
+      if (!feed || dash.recording) return;
+      playVideo($("programVideo"));
+      if (dashSend(feed.id, { type: "cmd", cmd: "recStart" })) {
+        setDashRecording(true, 0);
+        toast(t("toastRecStart"));
       }
-      /* Trust the recorder's actual mimeType for extension + label. */
-      var actualMime = (dash.recorder && dash.recorder.mimeType) || recFmt.mime || "";
-      if (actualMime.indexOf("mp4") !== -1) {
-        recFmt.ext = "mp4"; recFmt.format = "MP4"; recFmt.fellBack = false;
-      } else if (actualMime.indexOf("webm") !== -1) {
-        recFmt.ext = "webm"; recFmt.format = "WebM";
-        if (dash.recFormatPref !== "webm") recFmt.fellBack = true;
-      }
-      dash.recMime = actualMime;
-      dash.recExt = recFmt.ext;
-      dash.lastRecFormat = recFmt.format;
-      renderRecDownloadLabel();
-      if (recFmt.fellBack) toast(t("recMp4Fallback"));
-      dash.recChunks = [];
-      dash.recorder.ondataavailable = function (ev) { if (ev.data && ev.data.size) dash.recChunks.push(ev.data); };
-      dash.recorder.onstop = finishRecording;
-      dash.recorder.start(500);
-      dash.recStart = Date.now();
-      $("recTimer").textContent = "00:00";
-      dash.recTimerInt = setInterval(function () { $("recTimer").textContent = fmtTime((Date.now() - dash.recStart) / 1000); }, 500);
-      $("programCard").classList.add("recording");
-      renderReviewState();
-      $("recStartBtn").disabled = true;
-      $("recStopBtn").disabled = false;
-      $("recDownload").hidden = true;
-      toast(t("toastRecStart"));
     });
     $("recStopBtn").addEventListener("click", function () {
-      if (dash.recorder && dash.recorder.state !== "inactive") dash.recorder.stop();
+      var feed = dash.feeds[dash.programId];
+      if (!feed) return;
+      dashSend(feed.id, { type: "cmd", cmd: "recStop" });
+      setDashRecording(false, 0);
+      toast(t("toastRecDone"));
     });
     function finishRecording() {
       clearInterval(dash.recTimerInt);
@@ -14607,6 +14615,8 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         if (f.local && f.stream) f.stream.getTracks().forEach(function (tr) { tr.stop(); });
       });
       dash.feeds = {}; dash.feedOrder = []; dash.programId = null;
+      var dt2 = document.querySelector(".dash-top");
+      if (dt2) dt2.style.display = "";
       $("feedsGrid").innerHTML = "";
       $("programVideo").srcObject = null;
       $("programOverlay").hidden = true;
@@ -14667,7 +14677,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false }).then(function (stream) {
         dqr.stream = stream;
         var v = $("qrScanVideo");
-        v.srcObject = stream;
+        attachStream(v, stream);
         setQrStatus("qrScanReady");
         dqr.scanner = startQrScanner(v, handleDashOfferCode, function (pr) {
           if (pr) { dqr.statusKey = null; $("qrScanStatus").innerHTML = tf("qrPartsScan", { got: pr.got, total: pr.total }); }
@@ -14757,7 +14767,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         throw err;
       }).then(function (stream) {
         ph.stream = stream;
-        previewEl.srcObject = stream;
+        attachStream(previewEl, stream);
         /* Microphone second, separately, and optional: if it is refused
            or missing, carry on with the camera only — no error shown.
            This still resolves before the peer connection is built, so an
@@ -14918,7 +14928,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       ph.bitrateCap = null; ph.bitrateSteppedDown = false;
       try {
         ph.ctrlChannel = pc.createDataChannel("pcc-ctrl");
-        ph.ctrlChannel.onopen = function () { sendHello(); sendState(); reportCaps(); setupBattery(); };
+        ph.ctrlChannel.onopen = function () { sendHello(); sendState(); reportCaps(); setupBattery(); phoneRecStateSend(); };
         ph.ctrlChannel.onmessage = function (ev) {
           var msg;
           try { msg = JSON.parse(ev.data); } catch (e) { return; }
@@ -14970,8 +14980,74 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       phoneSend(msg);
     }
 
+    var phRec = { recorder: null, chunks: [], start: 0, timer: null, url: null, mime: "", ext: "mp4" };
+    function phoneRecActive() { return !!(phRec.recorder && phRec.recorder.state === "recording"); }
+    function phoneRecStateSend() {
+      phoneSend({ type: "recState", recording: phoneRecActive(),
+        elapsedMs: phoneRecActive() && phRec.start ? Date.now() - phRec.start : 0 });
+    }
+    function renderPhoneRec() {
+      var on = phoneRecActive();
+      var st = $("pmRecStatus");
+      if (st) {
+        st.textContent = on
+          ? t("pmRecOn") + "  " + fmtTime((Date.now() - phRec.start) / 1000)
+          : (phRec.url ? t("pmRecSaved") : t("pmRecReady"));
+      }
+      if ($("pmRecStartBtn")) $("pmRecStartBtn").disabled = on || !ph.stream;
+      if ($("pmRecStopBtn")) $("pmRecStopBtn").disabled = !on;
+    }
+    function startPhoneRecording() {
+      if (!ph.stream || phoneRecActive()) return;
+      if (!window.MediaRecorder) { toast(t("toastRecUnsupported"), true); return; }
+      var mime = firstSupportedMime(MP4_MIMES) || firstSupportedMime(WEBM_MIMES);
+      var opts = { videoBitsPerSecond: qualityPreset(ph.quality).recordBitrate, audioBitsPerSecond: 128000 };
+      if (mime) opts.mimeType = mime;
+      try { phRec.recorder = new MediaRecorder(ph.stream, opts); }
+      catch (e) {
+        try { phRec.recorder = new MediaRecorder(ph.stream); }
+        catch (e2) { toast(t("toastRecUnsupported"), true); return; }
+      }
+      phRec.mime = phRec.recorder.mimeType || mime || "";
+      phRec.ext = phRec.mime.indexOf("mp4") !== -1 ? "mp4" : "webm";
+      phRec.chunks = [];
+      phRec.recorder.ondataavailable = function (ev) { if (ev.data && ev.data.size) phRec.chunks.push(ev.data); };
+      phRec.recorder.onstop = finishPhoneRecording;
+      phRec.recorder.start(500);
+      phRec.start = Date.now();
+      if ($("pmRecDownload")) $("pmRecDownload").hidden = true;
+      clearInterval(phRec.timer);
+      phRec.timer = setInterval(renderPhoneRec, 500);
+      renderPhoneRec();
+      phoneRecStateSend();
+      toast(t("toastRecStart"));
+    }
+    function stopPhoneRecording() {
+      if (phRec.recorder && phRec.recorder.state !== "inactive") {
+        try { phRec.recorder.stop(); } catch (e) {}
+      }
+    }
+    function finishPhoneRecording() {
+      clearInterval(phRec.timer);
+      var blob = new Blob(phRec.chunks, { type: phRec.mime || (phRec.ext === "mp4" ? "video/mp4" : "video/webm") });
+      if (phRec.url) URL.revokeObjectURL(phRec.url);
+      phRec.url = URL.createObjectURL(blob);
+      phRec.recorder = null; phRec.start = 0;
+      var a = $("pmRecDownload");
+      if (a) {
+        a.href = phRec.url;
+        a.download = "video-" + new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-") + "." + phRec.ext;
+        a.hidden = false;
+        try { a.click(); } catch (e) {}
+      }
+      renderPhoneRec();
+      phoneRecStateSend();
+      toast(t("toastRecDone"));
+    }
     function handlePhoneCmd(msg) {
-      if (msg.cmd === "switch") switchPhoneCamera();
+      if (msg.cmd === "recStart") startPhoneRecording();
+      else if (msg.cmd === "recStop") stopPhoneRecording();
+      else if (msg.cmd === "switch") switchPhoneCamera();
       else if (msg.cmd === "torch") setTorch(!!msg.value);
       else if (msg.cmd === "zoom") {
         var track = videoTrack();
@@ -15002,7 +15078,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
             }
           }
         }
-        $("pmPreview").srcObject = ph.stream;
+        attachStream($("pmPreview"), ph.stream);
         ph.torch = false;
         $("pmTorchBtn").classList.remove("active-toggle");
         reportCaps();
@@ -15046,6 +15122,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     }
 
     function stopPhone(notifyDash) {
+      stopPhoneRecording();
       if (notifyDash) phoneSend({ type: "bye" });
       cleanupPm();
       if (ph.pc) { try { ph.pc.close(); } catch (e) {} ph.pc = null; }
@@ -15054,6 +15131,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       ph.bitrateCap = null; ph.bitrateSteppedDown = false; ph.ctrlChannel = null;
       if (ph.wakeLock) { try { ph.wakeLock.release(); } catch (e) {} ph.wakeLock = null; }
       $("phoneSetup").hidden = false;
+      renderPhoneRec();
       $("pmTorchBtn").classList.remove("active-toggle");
       $("pmMuteBtn").classList.remove("active-toggle");
       $("pmMuteLbl").textContent = t("mute");
@@ -15065,6 +15143,8 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     var pm = { scanner: null, cycler: null, scanning: false, pasteAsm: null, statusState: "", statusKey: "" };
 
     $("pmStopBtn").addEventListener("click", function () { stopPhone(true); });
+    $("pmRecStartBtn").addEventListener("click", startPhoneRecording);
+    $("pmRecStopBtn").addEventListener("click", stopPhoneRecording);
     $("pmSwitchBtn").addEventListener("click", switchPhoneCamera);
     $("pmTorchBtn").addEventListener("click", function () { setTorch(!ph.torch); });
     $("pmMuteBtn").addEventListener("click", function () { setPhoneMuted(!ph.muted); });
@@ -15119,6 +15199,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       pm.pasteAsm = makeCodeAssembler();
       setPmStatus("wait", "pmOpening");
       openPhoneCamera($("pmPreview")).then(function () {
+        renderPhoneRec();
         setPmStatus("wait", "pmPreparing");
         startPmPeer();
         requestWakeLock();
@@ -15206,6 +15287,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       renderGuidesToggle();
       renderCameraChoice();
       if (pm.statusKey) setPmStatus(pm.statusState, pm.statusKey);
+      renderPhoneRec();
       $("pmMuteLbl").textContent = ph.muted ? t("unmute") : t("mute");
       var sp = $("pmScanBtn").querySelector("span");
       if (sp) sp.textContent = pm.scanning ? t("pmStopScan") : t("pmScanAnswer");
