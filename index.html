@@ -504,6 +504,17 @@
       #pmRecCard .pm-rec-row .btn { flex: 1; min-height: 60px; font-size: 17px; font-weight: 800; }
       #pmRecStatus { font-weight: 800; font-size: 16px; margin-bottom: 12px; text-align: center; }
       #pmRecDownload { width: 100%; min-height: 56px; font-size: 17px; font-weight: 800; margin-top: 10px; }
+      .diag-bar {
+        direction: ltr; text-align: left; font-family: var(--mono); font-size: 12.5px; line-height: 1.7;
+        color: #b9d6cf; background: #0a141f; border-top: 1px solid var(--line-soft);
+        padding: 9px 16px; word-break: break-word; white-space: pre-wrap;
+      }
+      .diag-bar.bad { color: #fca5a5; }
+      .diag-bar.good { color: #6ee7b7; }
+      .diag-hint {
+        color: var(--amber); background: #171208; border-top: 1px solid rgba(245,184,61,.35);
+        padding: 9px 16px; font-size: 14px; font-weight: 700;
+      }
     </style>
   </head>
   <body>
@@ -651,6 +662,8 @@
                 <div data-i18n="programEmptyD">وصّل الفون بالخطوات اللي فوق، والريفيو المباشر هيظهر هنا قبل التسجيل وأثناءه عشان تظبط زاوية التصوير.</div>
               </div>
             </div>
+            <div class="diag-bar" id="diagBar" dir="ltr">diag: waiting for phone…</div>
+            <div class="diag-hint" id="diagHint" hidden></div>
             <div class="program-bar">
               <button class="btn record" id="recStartBtn" type="button" disabled>
                 <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="7"/></svg>
@@ -13273,11 +13286,20 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     /* ============================================================
        Phone Camera Control — everything runs in the browser.
        Pairing: direct QR code exchange between the two devices.
-       Media + control: WebRTC peer-to-peer on the same Wi-Fi
-       (host candidates only — no external server, library,
-       font or storage of any kind).
+       Media + control: WebRTC peer-to-peer. STUN only helps each
+       device learn its reachable address (host-only candidates are
+       mDNS ".local" names that often never resolve between an
+       Android phone and a Windows laptop, so ICE never connected:
+       black preview and a dead control channel). No media or
+       control data passes through any server.
        ============================================================ */
-    var ICE_CONFIG = { iceServers: [] };
+    var ICE_CONFIG = {
+      iceServers: [
+        { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }
+      ],
+      bundlePolicy: "max-bundle",
+      rtcpMuxPolicy: "require"
+    };
     var CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
     function $(id) { return document.getElementById(id); }
@@ -13413,6 +13435,11 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         camCount1: "كاميرا واحدة", camCountN: "كاميرات",
         toastPhoneLeft: "غادر الموبايل الجلسة.", toastDropped: "تم قطع اتصال «{name}».",
         toastRecStart: "بدأ التسجيل على الفون.", toastRecDone: "خلص التسجيل واتحفظ على الفون.",
+        toastCtrlClosed: "الاتصال لسه ما كملش — قناة التحكم مقفولة، فالأمر ما وصلش للفون. بص على سطر التشخيص تحت الريفيو.",
+        toastRecPhoneFail: "الفون ما قدرش يبدأ التسجيل. بص على شاشة الفون.",
+        diagIceFailed: "الاتصال فشل: الجهازين مش عارفين يوصلوا لبعض. اتأكد إن الفون واللاب على نفس الواي فاي، واقفل أي VPN على الجهازين، ولو الراوتر فيه عزل أجهزة (AP/Client Isolation) اقفله. بعدين اعمل الربط من الأول.",
+        diagNoFrames: "الاتصال قام بس لسه مفيش فريمات واصلة من الفون. سيب شاشة الفون مفتوحة على صفحة الكاميرا وما تقفلهاش.",
+        diagWaitingAnswer: "لسه مستني الفون يمسح كود الرد اللي ظاهر على اللاب. من غير الخطوة دي الاتصال ما بيكملش والريفيو يفضل أسود.",
         toastRecUnsupported: "متصفحك لا يدعم التسجيل بهذه الطريقة.", toastSnapNotReady: "الصورة غير جاهزة بعد.",
         toastLaptopAdded: "تمت إضافة كاميرا اللابتوب. كاميرات USB وكروت التقاط HDMI تظهر هنا بنفس الطريقة.",
         toastAnswerReady: "كود الرد جاهز — اعرضه على الموبايل ليمسحه.",
@@ -13535,6 +13562,11 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         camCount1: "1 camera", camCountN: "cameras",
         toastPhoneLeft: "The phone left the session.", toastDropped: "Disconnected “{name}”.",
         toastRecStart: "Recording started on the phone.", toastRecDone: "Recording finished and saved on the phone.",
+        toastCtrlClosed: "Connection not complete yet — the control channel is closed, so the command never reached the phone. Check the diagnostics line under the preview.",
+        toastRecPhoneFail: "The phone could not start recording. Check the phone screen.",
+        diagIceFailed: "Connection failed: the devices cannot reach each other. Make sure phone and laptop are on the same Wi-Fi, turn off any VPN on both, and disable AP/Client Isolation on the router if it is on. Then pair again.",
+        diagNoFrames: "Connected, but no frames are arriving from the phone yet. Keep the phone screen open on the camera page.",
+        diagWaitingAnswer: "Still waiting for the phone to scan the answer QR shown on the laptop. Without that step the connection never completes and the preview stays black.",
         toastRecUnsupported: "Your browser does not support recording this way.", toastSnapNotReady: "The picture is not ready yet.",
         toastLaptopAdded: "Laptop camera added. USB webcams and HDMI capture cards appear here the same way.",
         toastAnswerReady: "The answer code is ready — show it to the phone to scan.",
@@ -13707,16 +13739,35 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     function waitIceComplete(pc) {
       return new Promise(function (resolve) {
         if (pc.iceGatheringState === "complete") { resolve(); return; }
-        var done = false;
-        var timer = setTimeout(fin, 7000);
+        var done = false, srflxAt = 0;
+        var timer = setTimeout(fin, 6000);
+        var poll = setInterval(function () {
+          var sdp = pc.localDescription && pc.localDescription.sdp;
+          if (sdp && / typ srflx/.test(sdp)) {
+            /* Reachable address found; a short grace period for any
+               remaining candidates, then show the QR instead of
+               waiting for full gathering (which can hang when a
+               STUN server is unreachable). */
+            if (!srflxAt) srflxAt = Date.now();
+            else if (Date.now() - srflxAt > 800) fin();
+          }
+        }, 250);
         function fin() {
-          if (done) return; done = true; clearTimeout(timer);
+          if (done) return; done = true;
+          clearTimeout(timer); clearInterval(poll);
           pc.removeEventListener("icegatheringstatechange", chk);
           resolve();
         }
         function chk() { if (pc.iceGatheringState === "complete") fin(); }
         pc.addEventListener("icegatheringstatechange", chk);
       });
+    }
+    /* TCP host candidates (port 9, tcptype active) never carry this
+       connection; dropping them shrinks the QR payload. */
+    function stripTcpCandidates(sdp) {
+      return String(sdp).split(/\r?\n/).filter(function (ln) {
+        return !(ln.indexOf("a=candidate:") === 0 && / tcp /i.test(ln));
+      }).join("\r\n") + "\r\n";
     }
     function b64FromBytes(bytes) {
       var s = "", CH = 0x8000;
@@ -14003,9 +14054,14 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       } else if (msg.type === "battery") {
         updateBattery(feed, msg);
       } else if (msg.type === "recState") {
+        if (dash.recAckTimer) { clearTimeout(dash.recAckTimer); dash.recAckTimer = null; }
         if (dash.programId === phoneId) {
           setDashRecording(!!msg.recording, msg.elapsedMs || 0);
         }
+      } else if (msg.type === "recError") {
+        if (dash.recAckTimer) { clearTimeout(dash.recAckTimer); dash.recAckTimer = null; }
+        setDashRecording(false, 0);
+        toast(t("toastRecPhoneFail"), true);
       } else if (msg.type === "bye") {
         removeFeed(phoneId, t("toastPhoneLeft"));
       }
@@ -14017,13 +14073,14 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       feed.autoBitrate = qualityPreset(dash.quality).senderBitrate;
       pc.ondatachannel = function (ev) {
         feed.ctrlChannel = ev.channel;
-        ev.channel.onopen = function () {};
+        ev.channel.onopen = function () { updateRecButtons(); renderDiag(feed); };
+        ev.channel.onclose = function () { updateRecButtons(); renderDiag(feed); };
         ev.channel.onmessage = function (m) {
           try {
             var msg = JSON.parse(m.data);
             if (msg && (msg.type === "hello" || msg.type === "state" || msg.type === "caps" ||
                 msg.type === "qualityState" || msg.type === "battery" || msg.type === "bye" ||
-                msg.type === "recState")) {
+                msg.type === "recState" || msg.type === "recError")) {
               handleDashMessage(feed.id, msg);
             }
           } catch (e) {}
@@ -14036,15 +14093,23 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
           if (!feed.stream) feed.stream = new MediaStream();
           if (!feed.stream.getTrackById(ev.track.id)) feed.stream.addTrack(ev.track);
         }
-        attachStream(feed.video, feed.stream);
+        /* NOTE: ontrack fires as soon as the offer is applied — long
+           before ICE connects and before the phone has even scanned
+           the answer QR. Closing the QR panel / hiding the pairing
+           steps here (the old code) hid the answer code before the
+           phone could scan it, so ICE never started: black preview
+           and a control channel that never opened, which also made
+           record start/stop silently do nothing. Those UI steps now
+           happen only when ICE actually connects (below). The feed
+           card is hidden in simple mode, so the stream is attached
+           to the program video only — one decoder, not two. */
         if (dash.programId === feed.id) attachStream($("programVideo"), feed.stream);
-        var dt = document.querySelector(".dash-top");
-        if (dt) dt.style.display = "none";
-        closeQrPair();
+        ev.track.onmute = function () { renderDiag(feed); };
         ev.track.onunmute = function () {
-          playVideo(feed.video);
           if (dash.programId === feed.id) playVideo($("programVideo"));
+          renderDiag(feed);
         };
+        renderDiag(feed);
         feed.offEl.hidden = true;
         updateResChip(feed);
         var current = dash.feeds[dash.programId];
@@ -14060,16 +14125,31 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
           }
         }
       };
+      pc.onconnectionstatechange = function () { renderDiag(feed); updateRecButtons(); };
       pc.oniceconnectionstatechange = function () {
         var st = pc.iceConnectionState;
         if (st === "connected" || st === "completed") {
+          feed.iceConnected = true;
           setFeedStatus(feed, "on", "stConnected");
+          /* Only now is pairing really done: hide the steps + QR. */
+          var dt = document.querySelector(".dash-top");
+          if (dt) dt.style.display = "none";
+          closeQrPair();
+          if (dash.programId === feed.id) attachStream($("programVideo"), feed.stream);
+          playVideo($("programVideo"));
           if (!feed.local && !feed.announced) { feed.announced = true; toast(tf("toastPhoneConnected", { name: feed.name })); }
         } else if (st === "disconnected") setFeedStatus(feed, "wait", "stWeak");
         else if (st === "failed") {
+          feed.iceConnected = false;
           setFeedStatus(feed, "err", "stFailed");
           showBanner($("dashBanner"), tf("failBanner", { name: escapeHtml(feed.name) }), "error");
+          /* Bring the pairing steps back so the user can retry. */
+          var dt2 = document.querySelector(".dash-top");
+          if (dt2) dt2.style.display = "";
         } else if (st === "checking") setFeedStatus(feed, "wait", "stConnecting");
+        refreshFeedCounts();
+        updateRecButtons();
+        renderDiag(feed);
       };
     }
 
@@ -14091,9 +14171,80 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         feed.connTypeEl.textContent = t("connDirect");
       } else feed.connTypeEl.hidden = true;
     }
+    /* ---------- Visible diagnostics (laptop) ----------
+       One honest line under the preview: connection/ICE state,
+       control-channel state, tracks, frames actually decoded,
+       bytes received and candidate types on both sides. This is
+       what tells "stream never arrived" apart from "arrived but
+       black" without guessing. */
+    function candidateSummary(sdp) {
+      if (!sdp) return "none";
+      var counts = {}, mdns = 0, lines = String(sdp).split(/\r?\n/);
+      lines.forEach(function (ln) {
+        if (ln.indexOf("a=candidate:") !== 0) return;
+        var m = ln.match(/ typ (\w+)/);
+        var typ = m ? m[1] : "?";
+        counts[typ] = (counts[typ] || 0) + 1;
+        if (ln.indexOf(".local") !== -1) mdns++;
+      });
+      var parts = Object.keys(counts).map(function (k) { return k + ":" + counts[k]; });
+      if (mdns) parts.push("mdns:" + mdns);
+      return parts.length ? parts.join(" ") : "none";
+    }
+    function renderDiag(feed) {
+      var bar = $("diagBar"), hint = $("diagHint");
+      if (!bar) return;
+      feed = feed || dash.feeds[dash.programId];
+      if (!feed || feed.local) {
+        bar.textContent = "diag: waiting for phone…";
+        bar.className = "diag-bar";
+        if (hint) hint.hidden = true;
+        return;
+      }
+      var pc = feed.pc, pv = $("programVideo");
+      var tracks = feed.stream ? feed.stream.getTracks().map(function (tr) {
+        return tr.kind + (tr.muted ? "(muted)" : "") + "/" + tr.readyState;
+      }).join(",") : "none";
+      var d = feed.diag || {};
+      var frames = typeof d.frames === "number" ? d.frames : 0;
+      var kb = typeof d.bytes === "number" ? Math.round(d.bytes / 1024) : 0;
+      bar.textContent =
+        "diag: conn=" + (pc ? pc.connectionState : "-") +
+        " ice=" + (pc ? pc.iceConnectionState : "-") +
+        " gather=" + (pc ? pc.iceGatheringState : "-") +
+        " ctrl=" + (feed.ctrlChannel ? feed.ctrlChannel.readyState : "none") +
+        " tracks=" + tracks +
+        " frames=" + frames +
+        " recv=" + kb + "KB" +
+        " video=" + (pv ? pv.videoWidth + "x" + pv.videoHeight : "-") +
+        " ready=" + (pv ? pv.readyState : "-") +
+        (pv && pv.paused ? " PAUSED" : "") +
+        "\ncandidates laptop[" + candidateSummary(pc && pc.localDescription && pc.localDescription.sdp) +
+        "] phone[" + candidateSummary(pc && pc.remoteDescription && pc.remoteDescription.sdp) + "]" +
+        (d.codec ? " codec=" + d.codec : "");
+      var ice = pc ? pc.iceConnectionState : "";
+      var connected = ice === "connected" || ice === "completed";
+      bar.className = "diag-bar" + (frames > 0 ? " good" : (ice === "failed" ? " bad" : ""));
+      /* Empty-state / live overlay follow real frames, not ontrack. */
+      if (dash.programId === feed.id) {
+        $("programEmpty").hidden = frames > 0;
+        $("programOverlay").hidden = frames <= 0;
+        $("snapBtn").disabled = frames <= 0;
+        if (frames > 0 && pv && pv.paused) playVideo(pv);
+      }
+      if (hint) {
+        var msg = "";
+        if (ice === "failed") msg = t("diagIceFailed");
+        else if (connected && frames <= 0) msg = t("diagNoFrames");
+        else if (!connected && feed.stream && ice !== "checking") msg = t("diagWaitingAnswer");
+        hint.textContent = msg;
+        hint.hidden = !msg;
+      }
+    }
     function startFeedStats(feed) {
       if (feed.local || feed.statsTimer) return;
-      feed.statsTimer = setInterval(function () { pollFeedStats(feed); }, 2000);
+      feed.statsTimer = setInterval(function () { pollFeedStats(feed); }, 1000);
+      pollFeedStats(feed);
     }
     function stopFeedStats(feed) {
       if (feed.statsTimer) { clearInterval(feed.statsTimer); feed.statsTimer = null; }
@@ -14103,12 +14254,19 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       if (!pc || !pc.getStats || pc.connectionState === "closed") return;
       pc.getStats().then(function (report) {
         if (feed.pc !== pc) return;
-        var inbound = null, pair = null, selectedPairId = null, candidates = {};
+        var inbound = null, pair = null, selectedPairId = null, candidates = {}, codecs = {};
         report.forEach(function (st) {
           if (st.type === "inbound-rtp" && (st.kind === "video" || st.mediaType === "video")) inbound = st;
           else if (st.type === "transport" && st.selectedCandidatePairId) selectedPairId = st.selectedCandidatePairId;
           else if (st.type === "local-candidate" || st.type === "remote-candidate") candidates[st.id] = st;
+          else if (st.type === "codec") codecs[st.id] = st;
         });
+        feed.diag = {
+          frames: inbound ? (inbound.framesDecoded || 0) : 0,
+          bytes: inbound ? (inbound.bytesReceived || 0) : 0,
+          codec: inbound && codecs[inbound.codecId] ? codecs[inbound.codecId].mimeType : ""
+        };
+        renderDiag(feed);
         report.forEach(function (st) {
           if (st.type !== "candidate-pair") return;
           if ((selectedPairId && st.id === selectedPairId) || st.selected || st.nominated) pair = st;
@@ -14144,7 +14302,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         };
         renderStatsChip(feed);
         autoBitrateStep(feed, lossPct, rttMs);
-      }).catch(function () {});
+      }).catch(function () { renderDiag(feed); });
     }
     function autoBitrateStep(feed, lossPct, rttMs) {
       if (dash.quality !== "1080" && dash.quality !== "max") return;
@@ -14366,10 +14524,27 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       if (notice) toast(notice);
     }
 
+    /* Record buttons follow the control channel, not ontrack:
+       enabled only when a command can really reach the phone. */
+    function ctrlOpen(feed) {
+      return !!(feed && (feed.local ||
+        (feed.ctrlChannel && feed.ctrlChannel.readyState === "open")));
+    }
+    function updateRecButtons() {
+      var feed = dash.feeds[dash.programId];
+      $("recStartBtn").disabled = dash.recording || !ctrlOpen(feed);
+      $("recStopBtn").disabled = !dash.recording;
+    }
     function refreshFeedCounts() {
       var n = dash.feedOrder.length;
       $("dashFeedCount").textContent = n;
-      var phones = dash.feedOrder.filter(function (id) { return dash.feeds[id] && !dash.feeds[id].local; }).length;
+      /* "Connected" means ICE connected — a feed card existing
+         (offer received) used to light the green pill while the
+         preview was still black and nothing was connected. */
+      var phones = dash.feedOrder.filter(function (id) {
+        var f = dash.feeds[id];
+        return f && !f.local && f.iceConnected;
+      }).length;
       setDashStatus(phones > 0 ? "on" : "wait", phones > 0 ? "dashPillOn" : "dashPillReady");
       var wt = $("waitTitle"), wd = $("waitDot");
       if (wt) wt.textContent = t(n > 0 ? "waitTitleOn" : "waitTitle");
@@ -14393,11 +14568,12 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       var pv = $("programVideo");
       attachStream(pv, feed.stream || null);
       syncProgramLabels();
-      $("programOverlay").hidden = !feed.stream;
-      $("programEmpty").hidden = !!feed.stream;
-      var ready = !!feed.stream;
-      $("snapBtn").disabled = !ready;
-      $("recStartBtn").disabled = !ready || dash.recording;
+      var frames = feed.diag && feed.diag.frames > 0;
+      $("programOverlay").hidden = !frames;
+      $("programEmpty").hidden = !!frames;
+      $("snapBtn").disabled = !frames;
+      updateRecButtons();
+      renderDiag(feed);
       updateFeedAspect(feed);
       updateProgramAspect();
       renderReviewState();
@@ -14533,8 +14709,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     function setDashRecording(on, elapsedMs) {
       dash.recording = !!on;
       $("programCard").classList.toggle("recording", dash.recording);
-      $("recStartBtn").disabled = dash.recording || !dash.programId;
-      $("recStopBtn").disabled = !dash.recording;
+      updateRecButtons();
       clearInterval(dash.recTimerInt);
       if (dash.recording) {
         dash.recStartedAt = Date.now() - (elapsedMs || 0);
@@ -14553,14 +14728,28 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       if (dashSend(feed.id, { type: "cmd", cmd: "recStart" })) {
         setDashRecording(true, 0);
         toast(t("toastRecStart"));
+        /* The phone acks with recState; if nothing comes back the
+           command did not land — say so instead of pretending. */
+        if (dash.recAckTimer) clearTimeout(dash.recAckTimer);
+        dash.recAckTimer = setTimeout(function () {
+          dash.recAckTimer = null;
+          if (dash.recording) { setDashRecording(false, 0); toast(t("toastCtrlClosed"), true); }
+        }, 5000);
+      } else {
+        toast(t("toastCtrlClosed"), true);
+        renderDiag(feed);
       }
     });
     $("recStopBtn").addEventListener("click", function () {
       var feed = dash.feeds[dash.programId];
       if (!feed) return;
-      dashSend(feed.id, { type: "cmd", cmd: "recStop" });
-      setDashRecording(false, 0);
-      toast(t("toastRecDone"));
+      if (dashSend(feed.id, { type: "cmd", cmd: "recStop" })) {
+        setDashRecording(false, 0);
+        toast(t("toastRecDone"));
+      } else {
+        toast(t("toastCtrlClosed"), true);
+        renderDiag(feed);
+      }
     });
     function finishRecording() {
       clearInterval(dash.recTimerInt);
@@ -14712,7 +14901,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         .then(function () { return pc.createAnswer(); })
         .then(function (ans) { return pc.setLocalDescription(ans); })
         .then(function () { return waitIceComplete(pc); })
-        .then(function () { return encodeSignal({ k: "a", sdp: pc.localDescription.sdp }); })
+        .then(function () { return encodeSignal({ k: "a", sdp: stripTcpCandidates(pc.localDescription.sdp) }); })
         .then(function (payload) {
           var parts = splitSignalCode(payload);
           $("qrAnswerText").value = parts.join("\n");
@@ -14837,10 +15026,18 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       try {
         var params = sender.getParameters();
         if (!params.encodings || !params.encodings.length) params.encodings = [{}];
-        params.encodings.forEach(function (enc) { enc.maxBitrate = effectiveBitrate; });
-        /* While auto-stepped down, protect smoothness over resolution. */
-        params.degradationPreference = ph.bitrateSteppedDown ? "maintain-framerate"
-          : ph.quality === "720" ? "balanced" : "maintain-resolution";
+        /* Preview sent to the laptop is scaled down (1080p capture
+           -> ~540p preview, capped bitrate) so a mid-range phone
+           encoder + Wi-Fi are not saturated. MediaRecorder records
+           the local stream, so the saved file stays full quality. */
+        var previewBitrate = Math.min(effectiveBitrate, 2500000);
+        var scale = ph.quality === "720" ? 1.5 : 2;
+        params.encodings.forEach(function (enc) {
+          enc.maxBitrate = previewBitrate;
+          enc.scaleResolutionDownBy = scale;
+          enc.maxFramerate = 30;
+        });
+        params.degradationPreference = "maintain-framerate";
         return sender.setParameters(params).catch(function () {});
       } catch (e) {
         return Promise.resolve();
@@ -14997,23 +15194,31 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       if ($("pmRecStartBtn")) $("pmRecStartBtn").disabled = on || !ph.stream;
       if ($("pmRecStopBtn")) $("pmRecStopBtn").disabled = !on;
     }
+    function phoneRecFail() {
+      toast(t("toastRecUnsupported"), true);
+      phoneSend({ type: "recError" });
+      phoneRecStateSend();
+      renderPhoneRec();
+    }
     function startPhoneRecording() {
-      if (!ph.stream || phoneRecActive()) return;
-      if (!window.MediaRecorder) { toast(t("toastRecUnsupported"), true); return; }
+      if (!ph.stream || phoneRecActive()) { phoneRecStateSend(); return; }
+      if (!window.MediaRecorder) { phoneRecFail(); return; }
       var mime = firstSupportedMime(MP4_MIMES) || firstSupportedMime(WEBM_MIMES);
       var opts = { videoBitsPerSecond: qualityPreset(ph.quality).recordBitrate, audioBitsPerSecond: 128000 };
       if (mime) opts.mimeType = mime;
       try { phRec.recorder = new MediaRecorder(ph.stream, opts); }
       catch (e) {
         try { phRec.recorder = new MediaRecorder(ph.stream); }
-        catch (e2) { toast(t("toastRecUnsupported"), true); return; }
+        catch (e2) { phoneRecFail(); return; }
       }
       phRec.mime = phRec.recorder.mimeType || mime || "";
       phRec.ext = phRec.mime.indexOf("mp4") !== -1 ? "mp4" : "webm";
       phRec.chunks = [];
       phRec.recorder.ondataavailable = function (ev) { if (ev.data && ev.data.size) phRec.chunks.push(ev.data); };
       phRec.recorder.onstop = finishPhoneRecording;
-      phRec.recorder.start(500);
+      phRec.recorder.onerror = function () { phoneRecFail(); };
+      try { phRec.recorder.start(500); }
+      catch (e) { phRec.recorder = null; phoneRecFail(); return; }
       phRec.start = Date.now();
       if ($("pmRecDownload")) $("pmRecDownload").hidden = true;
       clearInterval(phRec.timer);
@@ -15030,6 +15235,11 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     function finishPhoneRecording() {
       clearInterval(phRec.timer);
       var blob = new Blob(phRec.chunks, { type: phRec.mime || (phRec.ext === "mp4" ? "video/mp4" : "video/webm") });
+      if (!blob.size) {
+        phRec.recorder = null; phRec.start = 0;
+        phoneRecFail();
+        return;
+      }
       if (phRec.url) URL.revokeObjectURL(phRec.url);
       phRec.url = URL.createObjectURL(blob);
       phRec.recorder = null; phRec.start = 0;
@@ -15211,12 +15421,33 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       });
     }
 
+    /* Prefer H.264: phones encode it in hardware. VP8 at 1080p is
+       software-encoded on a mid-range phone and can starve/freeze
+       the preview (muted/black track on the laptop) while the
+       local phone preview still looks fine. */
+    function preferH264(pc) {
+      try {
+        if (!window.RTCRtpSender || !RTCRtpSender.getCapabilities) return;
+        var caps = RTCRtpSender.getCapabilities("video");
+        if (!caps || !caps.codecs) return;
+        var h264 = caps.codecs.filter(function (c) { return /video\/H264/i.test(c.mimeType); });
+        if (!h264.length) return;
+        var rest = caps.codecs.filter(function (c) { return !/video\/H264/i.test(c.mimeType); });
+        pc.getTransceivers().forEach(function (tr) {
+          if (tr.sender && tr.sender.track && tr.sender.track.kind === "video" &&
+              tr.setCodecPreferences) {
+            try { tr.setCodecPreferences(h264.concat(rest)); } catch (e) {}
+          }
+        });
+      } catch (e) {}
+    }
     function startPmPeer() {
       if (ph.pc) { try { ph.pc.close(); } catch (e) {} }
       var pc = new RTCPeerConnection(ICE_CONFIG);
       ph.pc = pc;
       setupCtrlChannel(pc);
       if (ph.stream) ph.stream.getTracks().forEach(function (tr) { pc.addTrack(tr, ph.stream); });
+      preferH264(pc);
       applySenderQuality();
       pc.onicecandidate = function () {};
       pc.oniceconnectionstatechange = function () {
@@ -15233,7 +15464,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       pc.createOffer()
         .then(function (offer) { return pc.setLocalDescription(offer); })
         .then(function () { return waitIceComplete(pc); })
-        .then(function () { return encodeSignal({ k: "o", sdp: pc.localDescription.sdp }); })
+        .then(function () { return encodeSignal({ k: "o", sdp: stripTcpCandidates(pc.localDescription.sdp) }); })
         .then(function (payload) {
           var parts = splitSignalCode(payload);
           $("pmOfferText").value = parts.join("\n");
